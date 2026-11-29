@@ -46,6 +46,12 @@ after = "pip"
 at_trust = 7  # the end of Pip's stage 3 (trust 6-7) which opens stage 4
 days = 30
 
+[[arrivals]]
+who = "tally"
+after = "ruby"
+at_trust = 5  # Ruby's stage 3 (Wondering) begins: the desktop already feels lived-in
+days = 14
+
 # --- lineups: how a day's lineup looks ---
 # Who comes is picked once a day (on the day's first launch, by `together` at the top) from everyone who has had her
 # own first day. A story step that needs a certain lineup (story.py) decides instead. These say how a lineup looks:
@@ -74,3 +80,16 @@ members = ["ruby", "mira"]
 [[lineups]]
 members = ["ruby"]
 note = "the others couldn't come today, so she is on her own, and keeps tilting her head to listen for them"
+
+[[lineups]]
+members = ["tally", "pip"]
+
+[[lineups]]
+members = ["tally", "mira"]
+
+[[lineups]]
+members = ["tally", "ruby"]
+
+[[lineups]]
+members = ["tally"]
+note = "the others couldn't come today, so she came on her own, and loudly claims the cards said it would be a one-on-one day"

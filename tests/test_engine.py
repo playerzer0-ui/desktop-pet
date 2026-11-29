@@ -316,7 +316,7 @@ class DiaryTest(unittest.TestCase):
             llm.chat = real
         self.assertEqual(notes, [("The user's name is Jerry.", True), ("The user had a long day at work.", False),
                                  ("The user is resting after work.", False)])
-        self.assertIn("The user is never Vesper, and never Opal or Pip or Ruby:", prompts[0])
+        self.assertIn("The user is never Vesper, and never Opal or Pip or Ruby or Tally:", prompts[0])
         self.assertNotIn("Mira", prompts[0], "her real name stays her secret")
         self.assertEqual(Character("mira").name, "Vesper")
         self.assertTrue({"Pip", "Vesper", "Mira"} <= __import__("engine.character", fromlist=["x"]).cast())
@@ -1155,10 +1155,11 @@ class RosterTest(unittest.TestCase):
         r = roster.rules()
         self.assertEqual([(u["by"], u["who"]) for u in r["unlocks"]], [("pip", "mira")])
         self.assertEqual([(a["after"], a["who"], a["at_trust"], a["days"]) for a in r["arrivals"]],
-                         [("pip", "ruby", 7, 30)])
+                         [("pip", "ruby", 7, 30), ("ruby", "tally", 5, 14)])
         self.assertEqual(r["together"], 50)
         self.assertEqual([l["members"] for l in r["lineups"]],
-                         [["pip", "mira"], ["pip"], ["mira"], ["ruby", "pip"], ["ruby", "mira"], ["ruby"]])
+                         [["pip", "mira"], ["pip"], ["mira"], ["ruby", "pip"], ["ruby", "mira"], ["ruby"],
+                          ["tally", "pip"], ["tally", "mira"], ["tally", "ruby"], ["tally"]])
 
     def test_one_or_two_then_which_evenly(self):
         from progress import roster
@@ -3968,8 +3969,10 @@ class TemplateTest(unittest.TestCase):
         game = tempfile.mkdtemp(prefix="pet-template-")
         try:
             cast = os.path.join(game, "character")
-            for folder in ("pip", "mira", "ruby", "npc", "duets"):
-                shutil.copytree(os.path.join(repo, "character", folder), os.path.join(cast, folder))
+            real = os.path.join(repo, "character")
+            for folder in sorted(os.listdir(real)):  # the whole real cast (roster.toml names them all), plus npc/duets
+                if os.path.isdir(os.path.join(real, folder)) and folder != "__pycache__":
+                    shutil.copytree(os.path.join(real, folder), os.path.join(cast, folder))
             shutil.copytree(template, os.path.join(cast, "FOLDER"))
             shutil.copy(os.path.join(template, "duet.toml"), os.path.join(cast, "duets", "FOLDER-pip.toml"))
             with open(os.path.join(repo, "character", "roster.toml"), encoding="utf-8") as f:

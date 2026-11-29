@@ -55,6 +55,8 @@ In order. The gods left 10 years ago (on August 14). Earlier dates are not set.
 | November 20, 2026 (once) | The ancient library is torn down | |
 | December 2 (yearly) | Heaven inspects the Republic trade district | Lasts a week. Every year, officials tour the district and every temple near them has to look like something else |
 | January 18, 2027 (once) | Rumour: another fountain of knowledge destroyed | Nobody says who |
+| January 1 (yearly) | New Year's draw | Freeport custom: everyone gets one card read for the year ahead. A card reader's busiest night |
+| May 17 (yearly) | Unbinding Day | Freeport: Soren publicly unbinds debts in the great square. A city-wide party. The ruling family's friends' debts always go first |
 
 ---
 
@@ -152,7 +154,9 @@ In order. The gods left 10 years ago (on August 14). Earlier dates are not set.
   - Learned magic from a fountain of knowledge and figured out how to nullify powers
   - Every other faction fears her, because she can undo their power over people
   - The old matriarch. Refuses to step down: the one who can break any bond won't let go of her own power
-- Behind the ideal: horrible corruption and nepotism. Run by multiple generations of the same family
+- Its motto is painted on every pier: "no one should be owned by anything"
+- Behind the ideal: horrible corruption and nepotism. Run by multiple generations of the same family, from a big house on the hill above the docks
+- Its black market sells nearly anything, including stolen fountain pages and illegal dreamwalking lessons
 - **Secret**: planning to create another planet for the elites and higher-ups to live on. This has nothing to do with Sally or Heaven's space-time powers
 - Crime: high, but lower than the Bloodcult
 
@@ -273,6 +277,7 @@ Use this to decide what a new character could plausibly know.
 | Pip | she/her | Republic | Priestess of Everlily, runs Everlily Chapel and its currency exchange. Dreamwalks to the desktop | `character/pip/` |
 | Vesper (real name Mira) | she/her | Republic, secretly Bloodcult | Baker a few doors down from Everlily Chapel, and Pip's best friend. **Secret**: a Bloodcult spy sent by Lind to watch the chapel's lamp; "Vesper" is the name Lind gave her, and nobody (not even Pip) knows her real name. Pip, at her highest trust, invites her to the desktop and believes she's teaching her to dreamwalk; **secretly** she learned it years ago | `character/mira/` |
 | Ruby | she/her | Heaven | The sword saint, blind by her own pledge (she gave her sight away very young) and raised in the White Cloister, trained into a near-unbeatable fighter. She holds the title by winning the yearly Purification Trial, a silent duel to the death, and has won every year; she half-registers that something about it is wrong. Sheltered, sweet and airheaded: knows only Heaven and what is inside it (even its closed events), and nothing of the outside world. Wants very little and is content. Named Ruby for the colour she was told her eyes once were. Reaches the desktop by "the quiet walk" to make friends, without knowing it is dreamwalking, or that it is banned, and unlike the others she can stay as long as she likes. Arrives on her own, uninvited, one month after Pip's stage 4 ends | `character/ruby/` |
+| Tally | she/her | Freeport | A loud, theatrical tarot reader with a stall on the Freeport docks. Her seventeen cards (she painted all but one) show the shape of what's coming, never who or when, and she can't change it. About two years ago a card she never painted, the Window, appeared in her deck and pointed her somewhere no ship could sail; she spent two years learning to dreamwalk from the black market to follow it. Her readings never come true for the user, the only person she can't read. **Secret**: she took the Lantern card out of her deck after lying to a captain about it (his ship never came back), and she reads in secret for Soren's family, whose "project" always draws Sky. She doesn't know what the project is. Arrives on her own, uninvited, 14 days after Ruby reaches trust 5 | `character/tally/` |
 
 Named NPCs (exist in the world, not playable):
 - Cassandra, Lind, Libera, Soren (faction bosses, see 6)
