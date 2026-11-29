@@ -219,6 +219,33 @@ class DiaryTest(unittest.TestCase):
                                  "- The user is leaving now.")
         self.assertEqual(notes, ["The user is a student.", "The user's boss asked them to work on Saturday."])
 
+    def test_inquired_is_a_note_about_the_chat(self):
+        """Tally's first sitting, with Gemma: asked "what is it that you usually do?", the diary kept "The user
+        inquired about what they usually do." (the question was about her)."""
+        said = ["what is that card?", "what is it that you usually do?", "I work as a nurse at the city hospital"]
+        notes = self.diary(said, "- The user inquired about what they usually do.\n"
+                                 "- They enquired about the cards.\n- The user works as a nurse at the city hospital.")
+        self.assertEqual(notes, ["The user works as a nurse at the city hospital."])
+
+    def test_asking_her_name_and_quoting_the_chat_are_not_notes(self):
+        """Tally's second sitting, with Gemma: the user asked her name and said she popped in "outta nowhere"; the diary
+        kept "The user is asking for their own name." and 'The user says they appeared "outta nowhere".'"""
+        said = ["wait who are you?", "yea who are you? what is your name", "I mean you popped in outta nowhere",
+                "my cat is called \"Mr Whiskers\""]
+        notes = self.diary(said, "- The user is asking for their own name.\n"
+                                 "- The user says they appeared “outta nowhere”.\n"
+                                 "- The user appeared suddenly, as they said.\n"
+                                 "- The user's cat is called \"Mr Whiskers\".")
+        self.assertEqual(notes, ["The user's cat is called \"Mr Whiskers\"."])
+
+    def test_curious_about_is_a_note_about_the_chat(self):
+        """The same scene replayed: asked about her neighbour, the diary kept "The user is curious about their
+        neighbour at the stall."."""
+        said = ["ok what do you do?", "who's your neighbour at the stall?", "I grow tomatoes on my balcony"]
+        notes = self.diary(said, "- The user is curious about their neighbour at the stall.\n"
+                                 "- The user grows tomatoes on their balcony.")
+        self.assertEqual(notes, ["The user grows tomatoes on their balcony."])
+
     def test_bits_of_the_chat_are_not_notes(self):
         """Ruby's save, with Gemma: "my eye has a smudge", "hello", "you", "you are feeling better" were kept."""
         said = ["hello", "what is that on your eye", "you are feeling better I hope", "my eye has a smudge too lol",
@@ -1466,9 +1493,79 @@ class MovesTest(unittest.TestCase):
             "nods off": ("sigh", "zzz"),
             "keeps nodding off": ("sigh", "zzz"),
             "stirs her tea": (None, None),
+            "slams her cards on the desk": ("pop", "exclaim"),
+            "points at you dramatically": ("pop", "exclaim"),
+            "flails": ("shiver", "sweat"),
+            "shuffles slowly": ("tilt", "sparkle"),
+            "draws Coin, upright": ("tilt", "sparkle"),
+            "sighs dramatically": ("sigh", None),
         }
         for action, expected in cases.items():
             self.assertEqual(for_action(action), expected, action)
+
+class NeverWritesTest(unittest.TestCase):
+    """never_writes in character.toml: text the model is stopped from writing (Tally's "…")."""
+
+    def test_logit_bias(self):
+        from mind.pet import never_writes
+        self.assertEqual(never_writes(["…", " …"]), [["…", False], [" …", False]])
+        self.assertEqual(never_writes([]), [])
+
+    def test_tally_never_trails_off_and_the_others_are_unchanged(self):
+        from engine.character import Character
+        self.assertIn(" …", Character("tally").never_writes)
+        self.assertIn("...?", Character("tally").never_writes)
+        self.assertEqual(Character("pip").never_writes, [])
+
+    def test_her_replies_ask_for_it(self):
+        from engine import llm
+        from mind import pet
+        sent, real = {}, llm.chat_stream
+        def stream(messages, slot=0, **settings):
+            sent.update(settings)
+            yield {"choices": [{"delta": {"content": "[nice] [mood: happy] Hi!"}, "finish_reason": "stop"}]}
+        llm.chat_stream = stream
+        try:
+            pet.ask([{"role": "system", "content": "x"}], "hello", moods={"happy"}, never=["…"])
+            self.assertEqual(sent["logit_bias"], [["…", False]])
+            sent.clear()
+            pet.ask([{"role": "system", "content": "x"}], "hello", moods={"happy"})
+            self.assertNotIn("logit_bias", sent)
+        finally:
+            llm.chat_stream = real
+
+class CardTest(unittest.TestCase):
+    """desktop/card.py: which *actions* draw a card, and whether it's reversed."""
+    NAMES = {"coin", "storm", "window", "room", "moon", "back"}
+
+    def test_draws(self):
+        from desktop.card import parse_draw
+        cases = {
+            "draws Coin, upright": ("coin", False),
+            "draws Storm, reversed": ("storm", True),
+            "shuffles and draws the Moon card, upside down": ("moon", True),
+            "flips over the WINDOW": ("window", False),
+            "drew Room": ("room", False),
+            "slowly turns over the Coin, reversed": ("coin", True),
+        }
+        for action, expected in cases.items():
+            self.assertEqual(parse_draw(action, self.NAMES), expected, action)
+
+    def test_not_a_draw(self):
+        from desktop.card import parse_draw
+        for action in ("draws closer to the window", "looks out the Window", "shuffles her deck",
+                       "draws the back of her hand across her eyes", "points at the Coin"):
+            self.assertIsNone(parse_draw(action, self.NAMES), action)
+        self.assertIsNone(parse_draw("draws Coin", set()))
+
+    def test_tallys_deck_has_every_card(self):
+        from engine.character import Character
+        from desktop.card import has_cards
+        tally = Character("tally")
+        self.assertTrue(has_cards(tally.items))
+        cards = {name[:-4] for name in os.listdir(tally.items) if name.endswith(".png")} - {"back"}
+        self.assertEqual(cards, {"lamp", "pact", "fountain", "sky", "depart", "coin", "moon", "letter", "room",
+                                 "knot", "mask", "train", "harbor", "storm", "ledger", "bell", "window"})
 
 class DesktopTest(unittest.TestCase):
     @classmethod

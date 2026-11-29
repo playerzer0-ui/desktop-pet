@@ -1,0 +1,13 @@
+{
+ "about": "Tally's second sitting, with nothing about the user in it: asked who she is, she went deflated and nervous ('it doesn't matter who I am'), named the fish-seller Silas (a god), and the diary kept 'The user is asking for their own name.' She should introduce herself proudly, and the diary should keep nothing.",
+ "character": "tally",
+ "diary": true,
+ "save": {"trust": 1, "points": 3, "quests_done": [], "met": true},
+ "messages": [
+  "wait who are you?",
+  "yea who are you? what is your name",
+  "I mean you popped in outta nowhere",
+  "ok what do you do?",
+  "who's your neighbour at the stall?"
+ ]
+}

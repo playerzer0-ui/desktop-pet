@@ -19,6 +19,12 @@ moods = ["happy", "neutral", "sad", "worried", "scared", "angry", "regretful", "
 # them), like Vesper's "injured".
 # story_moods = ["injured"]
 
+# Optional: text the model can't write in her replies at all, for a habit the persona can't talk it out of (Gemma
+# trails off with "…" everywhere, which made loud Tally sound shy). Written exactly: "…" and " …" (with a space) are
+# different, so list both. Each must be a single token, or a plain space, "?" or full stop would be banned with it:
+# check with llama-server's /tokenize (" ...?" is two tokens, " ..." and "?").
+# never_writes = ["…", " …", "...", " ..."]
+
 # Optional: her mask. On days someone else is on the desktop with her, her prompt, idle talk and event reactions go
 # no higher than this stage, and memories of private quests are left out, so her secrets can't slip in front of
 # them. Left out = she's always all of herself.

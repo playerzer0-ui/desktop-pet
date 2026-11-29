@@ -524,6 +524,8 @@ class Session:
             early["on_mood"] = lambda mood: on_mood(self.story.mood(self.save, self.present) or mood)
         if self.story.breaking:  # (at 200 tokens her breakdown was cut off after a few lines)
             early["max_tokens"] = self.story.breaking_tokens(self.save)
+        if self.character.never_writes:  # (Tally's "…": text the model can't write at all)
+            early["never"] = self.character.never_writes
         return ask(self.messages, text, on_text=on_text, keep=self.keep, moods=self.character.moods, note=note, **early,
                    slot=self.slot)
 

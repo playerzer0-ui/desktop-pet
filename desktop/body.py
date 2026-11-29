@@ -161,6 +161,13 @@ class Body(QWidget):
         """The screen point just above her head (where the speech bubble's tail points)."""
         return QPoint(int(self.foot_x), int(self.foot_y - SIZE - 4))
 
+    def front(self):
+        """The way she's facing on screen: 1 = right, -1 = left (as drawn = right)."""
+        return -1 if self._flipped() else 1
+
+    def _flipped(self):
+        return self.facing < 0 if self.mode == "walk" else (self.face or 1) < 0
+
     @property
     def here(self):
         """She's out of the portal: she can be clicked, dragged, and wander."""
@@ -328,8 +335,7 @@ class Body(QWidget):
         painter.save()
         painter.translate(W / 2 + dx, FEET + dy)                      # her feet are the anchor point
         painter.rotate(rot)
-        flip = self.facing < 0 if self.mode == "walk" else (self.face or 1) < 0
-        painter.scale(sx * (-1 if flip else 1), sy)
+        painter.scale(sx * (-1 if self._flipped() else 1), sy)
         sprite = self.sprites.get(self.mood) or self.sprites["neutral"]
         painter.drawPixmap(QPointF(-SIZE / 2, -SIZE), sprite)
         painter.restore()

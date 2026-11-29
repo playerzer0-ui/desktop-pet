@@ -183,8 +183,19 @@ def worth_keeping(note, character, slot=0):
 _USER = r"^(?:the user|they)\s+"
 ABOUT_THE_CHAT = re.compile("|".join([
     r"\b(?:said|says|saying|told \w+) (?:hi|hello|hey|bye|goodbye|good night)\b",
-    _USER + r"(?:asked|asks|(?:is|was) asking|wondered|wanted to know|wants to know)\b(?! (?:for|to) )",
+    # (Tally's first sitting kept "The user inquired about what they usually do.": the user had asked about HER)
+    _USER + r"(?:asked|asks|(?:is|was) asking|wondered|wanted to know|wants to know|inquired|inquires|enquired|"
+            r"enquires|(?:is|was) inquiring|questioned|wanted to find out)\b(?! (?:for|to) )",
+    # (Tally's kept "The user is asking for their own name.": it was HER name they asked for)
+    _USER + r"(?:is|was|are|were) asking (?:for|about)\b", r"\btheir own name\b",
+    # (and "The user is curious about their neighbour at the stall.": they'd asked about HER neighbour)
+    _USER + r"(?:is|was|are|were) curious about\b",
+    # (and "The user appeared suddenly, as they said.": SHE appears; the user only ever said she did)
+    _USER + r"(?:appeared|appears|popped in|pops in|showed up|shows up|arrived)\b", r"\bas (?:they|the user) said\b",
     _USER + r"(?:is|was) leaving\b", _USER + r"(?:has|had) to go\b", _USER + r"(?:greeted|said goodbye)\b"]), re.I)
+# a few lowercase words in double quotes are the chat copied into a note, often about the wrong person (Tally's kept
+# 'The user says they appeared "outta nowhere".': the user had said SHE did). A quoted name ("Mr Whiskers") stays
+QUOTES_THE_CHAT = re.compile(r'["“][a-z][^"“”]*\s[^"“”]*["”]')
 CALENDAR = set("monday tuesday wednesday thursday friday saturday sunday january february march april may june july "
                "august september october november december".split())
 
@@ -251,7 +262,7 @@ def write_diary(save, messages, start, character, slot=0):
         lasting = bool(LASTING_MARK.match(note))
         note = CALLED_A.sub(r"\1 \2 \3 ", NOTE_START.sub("", LASTING_MARK.sub("", note)))
         if (not note or "NONE" in note or not is_a_note(note) or ABOUT_THE_CHAT.search(note) or BARE_MOOD.match(note)
-                or PASSING_WANT.match(note)
+                or PASSING_WANT.match(note) or QUOTES_THE_CHAT.search(note)
                 or not heard_it(note, heard)
                 or names_a_character(note, everyone)
                 or from_her_world(note, user_lines, world) or not worth_keeping(note, character, slot)):

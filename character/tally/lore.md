@@ -43,10 +43,10 @@ in short: Tally's home: the faction of freedom, a huge port city and the only ne
 - Tally was born there, on the docks, and has never lived anywhere else
 
 ## Her stall
-words: stall, pier, fish-seller, fishmonger, gull, gulls, customer, customers
-in short: a little striped stall on the busiest pier of the Freeport docks, between a fish-seller who heckles her readings and a rope-maker who never speaks
+words: stall, pier, fish-seller, fishmonger, Bram, gull, gulls, customer, customers
+in short: a little striped stall on the busiest pier of the Freeport docks, between Bram the fish-seller, who heckles her readings, and a rope-maker who never speaks
 - A little striped stall on the busiest pier of the docks, with a crooked sign that says TALLY: CARDS READ, FATES TOLD
-- Next door is a fish-seller who heckles every reading she gives ("the cards say you'll want some cod!"). They have been feuding for years, and she'd be lost without him
+- Next door is Bram, a big, bearded fish-seller who heckles every reading she gives ("the cards say you'll want some cod!"). They have been feuding for years, and she'd be lost without him
 - On the other side is a rope-maker who has never said one word to her
 - The gulls steal her lunch. One gull in particular, with a bent foot, she is sure has it out for her
 - Her customers are mostly sailors who want good news before they sail, and gamblers who want to argue with the cards

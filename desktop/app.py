@@ -11,6 +11,7 @@ from desktop import check, download, moves
 from desktop.status import card as status_card
 from desktop.body import Body
 from desktop.brain import Brain
+from desktop.card import Card, has_cards, parse_draw
 from desktop.bubble import Bubble, InputBox, GOLD, ROSE, GRAY
 
 TICK_MS = 5000       # how often she checks whether to speak up on her own
@@ -35,6 +36,8 @@ class App:
         self.scene = scene
         company = [c.name for c in scene.characters if c is not character] if scene else []
         self.body, self.bubble = Body(character.sprites, character.portal), Bubble()
+        # the cards she draws, beside her (only someone with items/back.png, like Tally)
+        self.card = Card(character.items, self.body) if has_cards(character.items) else None
         mood = launch.story_mood(character, [c.folder for c in scene.characters] if scene else [character.folder])
         if mood:  # shows from the portal on
             self.body.set_mood(mood)
@@ -245,8 +248,11 @@ class App:
         self.follow()
 
     def on_acted(self, action):
-        """She does an *action*: act it out with a move and an emote."""
+        """She does an *action*: act it out with a move and an emote (and if it draws a card, show the card)."""
         self.body.think(False)
+        drawn = parse_draw(action, self.card.names) if self.card else None
+        if drawn:
+            self.card.draw(*drawn)
         move, emote = moves.for_action(action)
         if move:
             self.acted = True
@@ -399,6 +405,8 @@ class App:
             self.input.follow(head)
             head = head - QPoint(0, self.input.height() + 6)
         self.bubble.follow(head)
+        if self.card and self.card.isVisible():
+            self.card.follow()
 
     @staticmethod
     def _note(text, color):

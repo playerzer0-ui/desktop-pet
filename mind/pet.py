@@ -100,16 +100,24 @@ def without_you_as_name(text, final=True):
     text = YOU_AS_NAME.sub("", text)
     return (YOU_AT_THE_END if final else MAYBE_YOU).sub("", text)
 
-def ask(messages, question, on_text=None, keep=1, moods=None, note=None, slot=0, on_mood=None, max_tokens=200):
+def never_writes(texts):
+    """llama-server's logit_bias that stops the model writing these at all. A string is turned into its tokens there
+    and every one is banned, so each must be a single token, written exactly ("…" and " …" are different ones, and
+    " ...?" is " ..." + "?": adding spaces here would have banned the question mark)."""
+    return [[text, False] for text in texts]
+
+def ask(messages, question, on_text=None, keep=1, moods=None, note=None, slot=0, on_mood=None, max_tokens=200,
+        never=()):
     """Send a question, return (reply, timings, feeling, mood, answered). Adds both to messages.
     Her hidden tags: feeling (nice/neutral/rude), mood (one of `moods`, else None), answered (True/False/None).
     note = a hidden note for this request only. on_text streams her words, on_mood gets her mood first.
     keep = messages at the start that are never forgotten. max_tokens = how long her reply may run (a story's
-    breakdown gets more)."""
+    breakdown gets more). never = bits of text she can't write at all (her never_writes, like Tally's "…")."""
     messages.append({"role": "user", "content": question})
     request = messages[:-1] + [{"role": "user", "content": f"{question}\n\n{note}"}] if note else messages
 
-    chunks = llm.chat_stream(request, slot=slot, max_tokens=max_tokens, **config.SAMPLING)  # (per model: config.py)
+    banned = {"logit_bias": never_writes(never)} if never else {}
+    chunks = llm.chat_stream(request, slot=slot, max_tokens=max_tokens, **config.SAMPLING, **banned)  # (per model: config.py)
 
     reply = ""
     shown = 0  # how much of her words on_text has been given

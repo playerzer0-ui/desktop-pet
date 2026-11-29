@@ -92,6 +92,9 @@ KEYWORDS = [  # (words in her *action*, move, emote): the first that matches win
     (r"\b(bump|bonk|smack|hit|thud)", "bonk", "dizzy"),
     (r"\breach.*\b(screen|glass)", "bonk", "dizzy"),  # reaching for you ends at the glass
     (r"\b(gasp|startl|surpris|widen|flinch)", "pop", "exclaim"),
+    (r"\b(slam|point|throws? (up )?(her|his|their) hands)", "pop", "exclaim"),  # big theatrical reactions
+    (r"\bflail", "shiver", "sweat"),                                          # comic panic
+    (r"\b(shuffl|draws? |drew |cuts? the deck|fans? (out )?(her|his|their|the) cards)", "tilt", "sparkle"),  # a reading
     (r"\byawn", "stretch", "zzz"),
     (r"\bstretch", "stretch", None),
     (r"\b(bow|curts|kneel|pray|clasp)", "bow", "sparkle"),
