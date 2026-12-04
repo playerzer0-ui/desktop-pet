@@ -1,6 +1,7 @@
-"""A card she draws (Tally's tarot), in its own little window beside her, on the side she's facing.
+"""A card she draws or mentions (Tally's tarot), in its own little window beside her, on the side she's facing.
 
-When one of her *actions* draws a card ("*draws Coin, upright*", "*draws Storm, reversed*"), the card pops out face
+When one of her *actions* draws a card ("*draws Coin, upright*", "*draws Storm, reversed*"), or she names one ("The
+Sky card is showing": the first one in a reply, if she hasn't drawn any: app.mention), the card pops out face
 down, flips over (it squeezes to nothing and stretches back as the other side), settles with a glint (a reversed card
 lands upside down, with a wobble), stays a while, then fades. The pictures are her items/<card>.png, with
 items/back.png for the back. A character without items/back.png has no card window.
@@ -39,6 +40,28 @@ def parse_draw(action, names):
     if not match:
         return None
     return match.group(1).lower(), bool(REVERSED.search(action[match.end():]))
+
+UPSIDE_DOWN = r"(?:reversed|upside[- ]down|inverted)"
+SENTENCE_START = re.compile(r"(?:^|[.!?…])[\s\"'“”‘’(]*$")  # what's before a word that starts a sentence
+
+def parse_mention(text, names):
+    """The first card she names without drawing it, as (name, reversed), or None.
+    'The Sky card is showing' -> ('sky', False); 'Ugh, the Storm, reversed!' -> ('storm', True).
+    "<name> card" always counts. Alone, it must be written as a name (Storm) where a plain word has no capital:
+    not at the start of a sentence ('Room for one more?') and not shouted ('what a STORM')."""
+    names = sorted((n for n in names if n != BACK), key=len, reverse=True)
+    if not names:
+        return None
+    for match in re.finditer(rf"\b({'|'.join(map(re.escape, names))})\b", text, re.I):
+        word, before, after = match.group(), text[:match.start()], text[match.end():]
+        called_a_card = re.match(rf"\s+card\b|,?\s+(?:upright|{UPSIDE_DOWN})\b", after, re.I)
+        # (Gemma stresses a name with asterisks, so "the *Window*!" comes in as an action that's only its name)
+        alone = word == word.capitalize() and (text.strip() == word or not SENTENCE_START.search(before))
+        if called_a_card or alone:
+            turned = (re.match(rf"(?:\s+card)?,?\s+(?:is\s+)?{UPSIDE_DOWN}\b", after, re.I)
+                      or re.search(rf"\b{UPSIDE_DOWN}\s+$", before, re.I))
+            return word.lower(), bool(turned)
+    return None
 
 def _smooth(p):
     p = max(0.0, min(1.0, p))

@@ -9,7 +9,7 @@
 Calls take on_text(piece) to stream her reply and on_mood(mood), called before her words.
 Every reply is logged to <character>.log in the data folder's logs/, for tuning.
 """
-import datetime, difflib, os, re, time
+import datetime, difflib, os, random, re, time
 from dataclasses import dataclass
 from engine import llm
 from mind import events, judge, memory
@@ -52,6 +52,7 @@ class Turn:
     time_up: bool = False       # today's time is used up: she goes home after this
     leaving: bool = False       # her story sends her home after this
     story_done: bool = False    # the next stage is open
+    card: tuple | None = None   # the card she was told to draw as she arrived: (its name in lowercase, reversed)
 
     @property
     def stage_up(self):
@@ -96,6 +97,7 @@ class Session:
             write_save(self.save)
         self._leaving_after = False  # her next reply is a goodbye: she goes home after it
         self._raising = False  # the reply being written raises her major quest
+        self._drawing = False  # the reply being written is her greeting, with her arrival card
         self.warned = self.said_goodbye = False  # her daily time
         self.n_ctx = N_CTX
         self.log(f"sitting started · persona and lore {self.prompt_was} in {self.warm_up_seconds:.1f}s · "
@@ -107,8 +109,16 @@ class Session:
         begins = self.story.begin_text(self.save, greeting=True, present=self.present)
         major = None if begins else self.friends.major_due(self.save, self.major)
         self._raising = bool((begins and self.story.unfinished(self.save)) or major)
-        extra = " ".join(filter(None, [self._first_visit(), self.friends.greeting(heard), self.greeting_note, self._news(), major, begins])) or None
-        return self._turn(self.idle.opening(extra), "opening", on_text, on_mood)
+        first, news = self._first_visit(), self._news()
+        # (something else to say comes first, and some events say she draws nothing: no card on those days at all)
+        busy = first or news or major or begins or events.on(self.character.events, datetime.date.today())
+        card, draws = (None, None) if busy else self._arrival_card()
+        self._drawing = bool(card)
+        extra = " ".join(filter(None, [first, self.friends.greeting(heard), self.greeting_note, news, major, begins,
+                                       draws])) or None
+        turn = self._turn(self.idle.opening(extra), "opening", on_text, on_mood)
+        turn.card = card
+        return turn
 
     def opens_silently(self):
         """Instead of open(): True if a silent story step begins now, so she has no greeting at all (her step's
@@ -363,7 +373,9 @@ class Session:
         if kind == "user" and self.company:
             note = "\n\n".join(filter(None, [self.friends.note(), note]))
         # lore details for what you said (not her own reply: she names half her world in every greeting)
-        told = self.lore.note(text)
+        # (nor for her arrival card: its cue has the meaning, and her whole deck made her greeting take 10 s, not 4)
+        drawing, self._drawing = self._drawing, False
+        told = None if drawing else self.lore.note(text)
         if told:
             self.log("lore details: " + " · ".join(self.lore.shown))
             note = "\n\n".join(filter(None, [told, note]))
@@ -596,6 +608,19 @@ class Session:
         self.save["met"] = True
         write_save(self.save)
         return self.character.fill(self.character.first_visit) + "."
+
+    def _arrival_card(self):
+        """The card she draws as she arrives, never last time's: ((name in lowercase, reversed), her cue), or
+        (None, None). Picked here: left to Gemma, she often drew nothing, or the same few."""
+        if not self.character.arrival_card:
+            return None, None
+        name = random.choice([c for c in self.character.cards if c != self.save.get("last_card")])
+        turned = random.randrange(len(self.character.cards[name]))  # 0 upright, 1 reversed (if it can be)
+        self.save["last_card"] = name
+        write_save(self.save)
+        cue = self.character.arrival_card.replace("{card}", name + (", reversed" if turned else ", upright"))
+        cue = self.character.fill(cue.replace("{meaning}", self.character.cards[name][turned]))
+        return (name.lower(), bool(turned)), cue + "."
 
     def _news(self):
         """Today's world event if she's ready and hasn't told it (marked told now), else None."""

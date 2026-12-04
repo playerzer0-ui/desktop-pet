@@ -1048,8 +1048,46 @@ class FriendTest(unittest.TestCase):
         s.open()
         self.assertNotIn(mira.fill(mira.first_visit), s.messages[-2]["content"], "only the very first time")
 
+    def test_tally_draws_a_card_each_time_she_arrives(self):
+        """Her second visit on had no reading at all: only first_visit told her to draw."""
+        tally = Character("tally")
+        tally.log_path, tally.events = os.path.join(TMP, "tally.log"), []  # (whatever today is)
+        tally.never_writes = []  # (the stand-in ask doesn't take it)
+        self.assertIsNone(self.sitting(character=tally, trust_level=1).open().card, "her first visit has its own")
+        seen, last = set(), None
+        for _ in range(40):
+            s = self.sitting(character=tally)
+            turn, cue = s.open(), s.messages[-2]["content"]
+            name, turned = turn.card
+            self.assertNotEqual(name, last, "never the same one twice in a row")
+            self.assertIn(f"*draws {name.capitalize()}, {'reversed' if turned else 'upright'}*", cue)
+            self.assertIn(tally.fill(tally.cards[name.capitalize()][turned]), cue)
+            self.assertNotIn("{", cue)
+            self.assertFalse(name == "window" and turned, "the Window has no reversed side")
+            self.assertEqual(self.saved()["last_card"], name.capitalize())
+            seen.add(turned)
+            last = name
+        self.assertEqual(seen, {False, True})
+        today = datetime.date.today()
+        tally.events = [dict(Character("tally").events[0], month=today.month, day=today.day, year=None)]
+        self.assertIsNone(self.sitting(character=tally).open().card, "an event's day has its own script")
+        self.assertIsNone(self.sitting(character=tally).open().card, "even once it's told (Lantern night: no draws)")
+
+    def test_nobody_else_draws_a_card(self):
+        self.assertIsNone(self.sitting().open().card)
+
 class CastCheckTest(unittest.TestCase):
     """desktop/check.py's cast_problems: mistakes across characters, found before anything starts."""
+
+    def test_cards_and_pictures_must_match(self):
+        from desktop import check
+        tally = Character("tally")
+        self.assertEqual(check.card_problems(tally), [])
+        tally.cards = {k: v for k, v in tally.cards.items() if k != "Moon"} | {"Lantern": ["someone who won't return"]}
+        missing_picture, missing_card = check.card_problems(tally)
+        self.assertIn("items/ is missing: lantern", missing_picture)
+        self.assertIn("is missing: moon", missing_card)
+        self.assertEqual(check.card_problems(Character("pip")), [])
 
     def test_the_real_files_are_all_good(self):
         from desktop import check
@@ -1558,6 +1596,53 @@ class CardTest(unittest.TestCase):
             self.assertIsNone(parse_draw(action, self.NAMES), action)
         self.assertIsNone(parse_draw("draws Coin", set()))
 
+    def test_mentions(self):
+        """The first two are Tally's real lines: she named a card without drawing it, and no card showed."""
+        from desktop.card import parse_mention
+        names = self.NAMES | {"sky", "harbor", "ledger", "knot"}
+        cases = {
+            "Good morning, customer! The Sky card is showing, a little sadness.": ("sky", False),
+            "May the Harbor card find you a place where the gulls don't steal your lunch.": ("harbor", False),
+            "Pure Ledger energy!": ("ledger", False),
+            "Ugh, the Storm, reversed!": ("storm", True),
+            "It's a reversed Coin.": ("coin", True),
+            "The moon card is reversed!": ("moon", True),
+            "That's a Storm, not a Coin, reversed.": ("storm", False),
+            "Storm card, again!": ("storm", False),
+            "Coin, upright!": ("coin", False),
+            "stares at a card she doesn't like - the Knot": ("knot", False),
+            "Window": ("window", False),  # "the *Window*!", stressed
+            "Room for one more? Sure, the Coin says so.": ("coin", False),
+        }
+        for text, expected in cases.items():
+            self.assertEqual(parse_mention(text, names), expected, text)
+
+    def test_not_a_mention(self):
+        from desktop.card import parse_mention
+        for text in ("The moon is nice tonight.", "Room for one more?", "Oh! Storm clouds?", "What a STORM that was!",
+                     "Two Coins and the Back of my hand", "I'll shuffle the cards.", "Show me the back card"):
+            self.assertIsNone(parse_mention(text, self.NAMES), text)
+        self.assertIsNone(parse_mention("the Coin card", set()))
+
+    def test_one_card_a_reply_and_a_draw_wins(self):
+        from types import SimpleNamespace
+        from desktop import app
+        pet_class = next(c for c in vars(app).values() if isinstance(c, type) and "on_acted" in vars(c))
+        shown = []
+        body = SimpleNamespace(think=lambda on: None, play=lambda move: None, emote=lambda emote: None)
+        card = SimpleNamespace(names=self.NAMES - {"back"}, draw=lambda *drawn: shown.append(drawn))
+        pet = SimpleNamespace(body=body, card=card, card_shown=False, acted=False)
+        pet.mention = lambda text: pet_class.mention(pet, text)
+        pet.mention("That's a Storm, customer!")
+        pet.mention("Or is it the Moon?")
+        self.assertEqual(shown, [("storm", False)], "only the first one she mentions")
+        pet_class.on_acted(pet, "draws Coin, reversed")
+        pet.mention("Not the Moon!")
+        pet_class.on_acted(pet, "points at the Room")
+        self.assertEqual(shown, [("storm", False), ("coin", True)], "a draw takes over, and stays")
+        pet.card, pet.card_shown = None, False
+        pet.mention("the Moon card")  # (someone without cards)
+
     def test_tallys_deck_has_every_card(self):
         from engine.character import Character
         from desktop.card import has_cards
@@ -1613,6 +1698,21 @@ class DesktopTest(unittest.TestCase):
             b.mousePressEvent(None)
             self.pump(0.005)
         self.assertEqual(done, [1])
+
+    def test_bubble_reports_each_page_she_says_once(self):
+        from desktop.bubble import Bubble
+        b, said = Bubble(), []
+        b.said.connect(said.append)
+        b.start()
+        for piece in ("*waves* The S", "ky card is ", "showing! *shuffles* ", "May the Harbor ", "card find you."):
+            b.add(piece)
+        b.finish()
+        for _ in range(20):
+            b.mousePressEvent(None)
+            self.pump(0.005)
+        self.assertEqual(said, ["The Sky card is showing!", "May the Harbor card find you."])
+        b.say("The Sky card")  # a menu's message isn't hers
+        self.assertEqual(len(said), 2)
 
     def test_first_words_show_before_the_sentence_ends(self):
         """The live first page: her words type out as they arrive, not once the whole sentence is in."""
@@ -1826,6 +1926,30 @@ class DesktopTest(unittest.TestCase):
         self.assertEqual(b.height(), b.layout().totalHeightForWidth(b.width()), "the text doesn't fit")
         self.assertEqual(b.geometry().bottom(), 699, "the bubble covers her head")
         b.hide()
+
+    def test_her_arrival_card_always_shows(self):
+        """Told to draw a card as she arrives, Gemma sometimes doesn't: it shows anyway, unless she's on about another."""
+        from mind.session import Turn
+        tally = Character("tally")
+        tally.save_path = os.path.join(tempfile.mkdtemp(dir=TMP), "tally.json")
+        a = self.app(character=tally)
+        a.card.draw, shown = lambda *drawn: (shown.append(drawn), setattr(a.card, "face", drawn[0]),
+                                             setattr(a.card, "reversed", drawn[1])), []
+        def greets(reply, card, said_so_far=()):
+            shown.clear()
+            a.card.face = None
+            a.on_speaking("opening")
+            for text in said_so_far:
+                a.mention(text)
+            a.on_spoke(Turn(reply, "opening", None, "happy", 1.0, {}, 1, 1, 3, 3, card=card))
+            return list(shown)
+        sky = ("sky", True)
+        self.assertEqual(greets("The sky is grey, like a forgotten coin.", sky), [sky], "no draw: shown anyway")
+        self.assertEqual(greets("Hi! *draws Sky, reversed* Ooh!", sky), [], "her own draw shows it")
+        self.assertEqual(greets("Look, the Moon!", sky, ["Look, the Moon!"]), [("moon", False)], "her card, not ours")
+        self.assertEqual(greets("The Sky card!", sky, ["The Sky card!"]), [("sky", False), sky], "turned the right way")
+        self.assertEqual(greets("The Sky card, reversed!", sky, ["The Sky card, reversed!"]), [sky], "only once")
+        self.assertEqual(greets("Hello!", None), [])
 
     def test_the_screen_uses_his_own_pronouns(self):
         """Nothing on screen says "her" for a character who isn't a she (pronouns in character.toml)."""

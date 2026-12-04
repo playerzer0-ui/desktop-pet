@@ -77,6 +77,14 @@ class Character:
         if not isinstance(self.never_writes, list) or not all(isinstance(t, str) and t for t in self.never_writes):
             raise ValueError('never_writes must be a list of text, like ["…", "..."] (or left out)')
         self.first_visit = c.get("first_visit")  # what her very first greeting is about
+        # the card she draws whenever she arrives, and what each means: {"Storm": [upright, reversed], "Window": [one]}
+        self.arrival_card, self.cards = c.get("arrival_card"), c.get("cards", {})
+        if not all(isinstance(m, list) and len(m) in (1, 2) and all(isinstance(t, str) and t for t in m)
+                   for m in self.cards.values()):
+            raise ValueError('each card in [cards] needs its meanings, like Storm = ["upright", "reversed"] (or one)')
+        if self.arrival_card is not None and not (isinstance(self.arrival_card, str) and len(self.cards) > 1
+                                                  and "{card}" in self.arrival_card):
+            raise ValueError("arrival_card must be text with {card} in it, and needs at least two cards in [cards]")
         # her goodbye when the one she came with goes home first and she follows (an NPC: Opal after Ruby)
         self.left_behind = c.get("left_behind")
         if self.left_behind is not None and not isinstance(self.left_behind, str):

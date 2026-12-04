@@ -11,8 +11,8 @@ from desktop import check, download, moves
 from desktop.status import card as status_card
 from desktop.body import Body
 from desktop.brain import Brain
-from desktop.card import Card, has_cards, parse_draw
-from desktop.bubble import Bubble, InputBox, GOLD, ROSE, GRAY
+from desktop.card import Card, has_cards, parse_draw, parse_mention
+from desktop.bubble import ACTION, Bubble, InputBox, GOLD, ROSE, GRAY
 
 TICK_MS = 5000       # how often she checks whether to speak up on her own
 SQUISH_EVERY = 0.13  # seconds between talking squishes
@@ -50,6 +50,7 @@ class App:
         self.leaving = False
         self.last_squish = 0.0
         self.acted = False  # an *action* in her current reply got its own move
+        self.card_shown = False  # her current reply has shown a card
         self.restaging = False  # re-reading her prompt for a new stage
         self.time_up = False      # she goes home after her latest reply
         self.going_home = False   # leaving because her time is up
@@ -65,6 +66,7 @@ class App:
         self.input.closed.connect(self.release)
         self.bubble.typed.connect(self.on_typed)
         self.bubble.acted.connect(self.on_acted)
+        self.bubble.said.connect(self.mention)
         self.bubble.done.connect(self.on_done)
         self.brain.ready.connect(self.on_ready)
         self.brain.speaking.connect(self.on_speaking)
@@ -230,7 +232,7 @@ class App:
         self.body.hold(True)
         self.body.think(True)  # "…" until her first words show up
         self.calm_down.stop()
-        self.acted = False
+        self.acted = self.card_shown = False
         self.bubble.start()
         self.follow()
 
@@ -253,11 +255,36 @@ class App:
         drawn = parse_draw(action, self.card.names) if self.card else None
         if drawn:
             self.card.draw(*drawn)
+            self.card_shown = True
+        else:
+            self.mention(action)
         move, emote = moves.for_action(action)
         if move:
             self.acted = True
             self.body.play(move)
         self.body.emote(emote)
+
+    def draw_arrival_card(self, turn):
+        """Show the card she was told to draw as she arrived if her words don't (Gemma sometimes leaves the draw
+        out). A card she did draw, or another one she named, wins: it's the one she talks about."""
+        if not turn.card or not self.card:
+            return
+        names = self.card.names
+        if any(parse_draw(action, names) for action in ACTION.findall(turn.reply)):
+            return
+        named = parse_mention(turn.reply, names)
+        if named and named[0] != turn.card[0]:
+            return
+        if not self.card_shown or (self.card.face, self.card.reversed) != turn.card:
+            self.card.draw(*turn.card)
+        self.card_shown = True
+
+    def mention(self, text):
+        """She names a card without drawing it: show it, unless this reply has already shown one."""
+        named = parse_mention(text, self.card.names) if self.card and not self.card_shown else None
+        if named:
+            self.card.draw(*named)
+            self.card_shown = True
 
     def on_typed(self):
         self.body.think(False)
@@ -297,6 +324,7 @@ class App:
 
     def on_spoke(self, turn):
         self.last_reply = turn.number
+        self.draw_arrival_card(turn)
         if turn.kind == "opening" and self.scene:
             self.scene.greeted(self, turn.reply)
         if turn.kind == "duet" and self.scene:

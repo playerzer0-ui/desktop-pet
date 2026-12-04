@@ -70,6 +70,7 @@ def cut_long(text, comma=True):
 class Bubble(QWidget):
     typed = Signal()     # a few more letters appeared (the app squishes her)
     acted = Signal(str)  # she does an *action* now
+    said = Signal(str)   # she says this page of her reply now (without its *actions*; not for say()'s messages)
     done = Signal()      # her whole reply has been shown and read
 
     def __init__(self):
@@ -209,6 +210,8 @@ class Bubble(QWidget):
         self.shown = min(self.shown, len(self.page))
         if rest is not None:  # the sentence is done: an ordinary page from here on
             self.live, self.incoming = False, rest
+            if self.page:
+                self.said.emit(self.page)
             self._cut_pages(final)
             if not self.page:  # only an action: give the animation a moment
                 self.page, self.shown = " ", 1
@@ -240,6 +243,7 @@ class Bubble(QWidget):
             self.acted.emit(action.strip())
         self.page, self.shown = without_actions(page), 0
         if self.page:
+            self.said.emit(self.page)
             self.typer.start()
             self._draw_page()
         else:  # only an action: give the animation a moment before the next page

@@ -54,6 +54,20 @@ def mood_problems(character):
             problems.append(f"event '{e['name']}' has Mood after: '{e['mood_after']}', which {toml} doesn't have")
     return problems
 
+def card_problems(character):
+    """Cards in [cards] with no picture in items/, and pictures of cards that aren't in [cards]."""
+    if not character.cards:
+        return []
+    folder = f"character/{character.folder}/"
+    files = os.listdir(character.items) if os.path.isdir(character.items) else []
+    pictures = {name[:-4].lower() for name in files if name.lower().endswith(".png")}
+    wanted, problems = {name.lower() for name in character.cards} | {"back"}, []
+    if wanted - pictures:
+        problems.append(f"{folder}items/ is missing: {', '.join(sorted(wanted - pictures))}")
+    if pictures - wanted:
+        problems.append(f"[cards] in {folder}character.toml is missing: {', '.join(sorted(pictures - wanted))}")
+    return problems
+
 def lore_problems(character):
     """lore.md sections with "words:" but no "in short:" at some stage: her prompt wouldn't know the topic exists."""
     problems = []
@@ -81,6 +95,7 @@ def cast_problems(also=()):
             continue
         problems += [f"{c.name}: {p}" for p in mood_problems(c)]
         problems += [f"{c.name}: {p}" for p in lore_problems(c)]
+        problems += [f"{c.name}: {p}" for p in card_problems(c)]
         problems += step_problems(c, cast, r["on_screen"])
     problems += duet_problems()  # (a mistake in your today.json isn't one: roster.today ignores it, and says so)
     return problems
