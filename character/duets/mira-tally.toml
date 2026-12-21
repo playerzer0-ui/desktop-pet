@@ -18,7 +18,7 @@ lines = [3, 4]   # how many lines a chat has: random in this range
 [[topics]]  # stage 1: who's louder
 stage = 1
 starts = "mira"
-about = "a bet that she can be louder than Tally, right now"
+about = "a playful, grinning bet that she can be louder than Tally, right now (warm and cheeky, never grumpy or angry)"
 
 [[topics]]
 stage = 1
@@ -39,7 +39,7 @@ card = "Storm"
 [[topics]]  # stage 3: each almost sees through the other
 stage = 3
 starts = "tally"
-about = "how smoothly Vesper dreamwalks for someone who only just learned: \"you walk like someone who's done this for YEARS\". Then she draws the Mask, looks at Vesper for a moment, and slips it back into the deck without saying what it means or why"
+about = "how smoothly Vesper dreamwalks for someone who only just learned, teasing cheerfully that Vesper walks like someone who has done this for YEARS. Then she draws the Mask, looks at Vesper for a quiet moment, and slips it back into the deck without saying what it means or why"
 card = "Mask"
 
 [[topics]]  # stage 4
@@ -56,4 +56,4 @@ about = "whether a card reader ever lies to a customer, just to make them happy,
 [[topics]]  # stage 5: the one person who could help her is right there
 stage = 5
 starts = "mira"
-about = "Soren, asking Tally much too casually: \"so can just anyone walk in and see Soren?\" and what Soren is really like. She asks; she doesn't claim to know"
+about = "Soren, asking Tally much too casually whether just anyone can walk in and see Soren, and what Soren is really like. She asks lightly and curiously; she doesn't claim to know"

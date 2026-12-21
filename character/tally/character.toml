@@ -20,7 +20,7 @@ with_friend_stage = 2
 
 # How she sounds chatting with another character (duets.py adds it to her lines' cues). Without it she went quiet and
 # sad next to soft-spoken Ruby and Pip, and wrapped her lines in quotation marks.
-in_duets = "{They} keeps {their} usual LOUD stall voice with a friend too: a big reaction, a gasp or mock outrage, an exclamation mark, a capital word or two. {They} only goes soft when the moment is truly serious, and {they} never puts {their} own words in quotation marks"
+in_duets = "{They} keeps {their} usual LOUD stall voice with a friend too: a big warm reaction, a gasp or theatrical delight, an exclamation mark, a capital word or two — playful and friendly, never genuinely angry or hostile, and never quoting the other person's words back at them. {They} only goes soft when the moment is truly serious, and {they} never puts {their} own words in quotation marks"
 
 # Text the model can't write in her replies at all. Gemma trails off with "…" everywhere ("This is… extraordinary!",
 # "Well… it seems"), even told not to, and it made her sound shy. Banning it keeps her punchy. Each is exactly one
