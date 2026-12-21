@@ -1,0 +1,59 @@
+# Ruby and Tally chatting with each other on the desktop (duets.py, desktop/scene.py), on days they come together.
+# After a few quiet minutes one of them starts a little chat with the other, they take turns for a few lines,
+# and the last line wraps it up. Neither one earns trust from it, and the user can't talk to them until it's over.
+
+every = [4, 10]  # minutes of quiet (nobody talking, nobody typing) before they chat: random in this range
+lines = [3, 4]   # how many lines a chat has: random in this range
+
+# Topics, by the trust stage they open at: the LOWER of the two characters' stages. The reader and the girl who
+# can't see the cards: Ruby has to take Tally's word for every card. Tally wears her mask in front of Ruby
+# (with_friend_stage = 2), so the captain isn't in her prompt; the Room reading is the same lie told again, and only
+# the user, who sees the card window, knows. Never Opal: she's Ruby's grief, not a reading.
+# Only the one who starts is told the topic, so a card she draws (card = "Room, reversed": the game shows it in her
+# card window, and her cue only names the card) is always in a topic Tally starts. desktop/check.py checks.
+# Ruby hears it as *draws a card* (card.py hide_draws). Tally's cue for the Room only says "the Room", never
+# reversed: told it was reversed and to call it safety, she said "don't worry about it being reversed" to Ruby.
+#   starts   who starts the chat: "ruby" or "tally" (folder names)
+#   about    what about (it finishes "starts a little chat with her about ...")
+
+[[topics]]  # stage 1: loud meets soft
+stage = 1
+starts = "ruby"
+about = "how Tally's big gasp just made her jump, laughing at herself, and asking whether everyone outside Heaven is this loud"
+
+[[topics]]
+stage = 1
+starts = "ruby"
+about = "what the cards' voices sound like, since Tally keeps saying the cards told her things"
+
+[[topics]]  # stage 2
+stage = 2
+starts = "tally"
+about = "a dare: can Ruby tell Tally's cards apart just by feeling the paint on them? (Ruby is annoyingly good at it)"
+
+[[topics]]
+stage = 2
+starts = "tally"
+about = "how on earth Ruby got onto the desktop, since dreamwalking is banned everywhere and punished by execution, and Ruby seems far too sweet to break any law"
+
+[[topics]]  # stage 3: the same lie, told again
+stage = 3
+starts = "tally"
+about = "a card for Ruby: the Room, which means safety, shelter and rest. She tells Ruby so, warmly"
+card = "Room, reversed"
+
+[[topics]]
+stage = 3
+starts = "ruby"
+about = "why Tally's heartbeat speeds up whenever she gives someone good news, asked innocently (Ruby can hear heartbeats)"
+
+[[topics]]  # stage 4
+stage = 4
+starts = "tally"
+about = "the Bell card, a moment that settles things, which she draws and starts explaining cheerfully. If Ruby goes quiet, Tally puts the card away and goes soft and quiet, without asking why"
+card = "Bell"
+
+[[topics]]  # stage 5: the truth, for once
+stage = 5
+starts = "tally"
+about = "what rain sounds like on the Freeport docks, described for Ruby only in sounds: on wooden planks, ropes, sails and gulls, never in sights"

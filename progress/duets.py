@@ -2,11 +2,17 @@
 Each one only sees her own conversation, so the other's line reaches her as a stage direction.
 desktop/scene.py decides when a chat starts and plays the lines.
 """
-import os, random, tomllib
+import os, random, re, tomllib
 from engine.config import HERE
 from mind.directions import direction
 
 DUET_DIR = os.path.join(HERE, "character", "duets")
+CARD = re.compile(r"([A-Za-z]+)(?:, (upright|reversed))?")  # a topic's card = "Room, reversed"
+
+def card(topic):
+    """The card a topic has the starter draw, as (name, reversed) like ("room", True), or None."""
+    match = CARD.fullmatch(topic.get("card", ""))
+    return (match.group(1).lower(), match.group(2) == "reversed") if match else None
 
 class Pair:
     def __init__(self, path):
@@ -24,6 +30,8 @@ class Pair:
                 raise ValueError(f"{path}: topic {i} starts = {t['starts']!r}, which isn't one of {sorted(self.folders)}")
             if not 1 <= t["stage"] <= 5:
                 raise ValueError(f"{path}: topic {i} stage must be 1-5")
+            if "card" in t and not (isinstance(t["card"], str) and CARD.fullmatch(t["card"])):
+                raise ValueError(f'{path}: topic {i} card = {t["card"]!r}: write it like "Room" or "Room, reversed"')
         if not (1 <= self.lines[0] <= self.lines[1]) or not (0 < self.every[0] <= self.every[1]):
             raise ValueError(f"{path}: lines and every are [low, high], above 0")
         self.recent = []
@@ -56,10 +64,20 @@ def load(folders):
 
 def opener(speaker, listener, topic):
     them = listener.pronouns["them"]
+    drawn = card(topic)
+    # (only the card's name: told *draws Room, reversed* and to call it safety, Tally told Ruby it was reversed.
+    #  The card window shows it the right way up: scene.duet_said)
+    # (told "then draws no other card", Tally wrote it out: "*draws Harbor*, then draws no other card.")
+    name = drawn[0].capitalize() if drawn else ""
+    draws = f" The one card {{they}} draws for {listener.name} is the {name}: *draws {name}*." if drawn else ""
     return direction(speaker.fill(f"{{name}} turns to {listener.name} and starts a little chat with {them} about "
-                                  f"{topic['about']}. {{They}} talks to {listener.name}, not to the user (who can see "
-                                  f"and hear them both, and is \"you\" or \"the user\": never guess their gender). "
-                                  + TOGETHER.format(listener=listener.name)))
+                                  f"{topic['about']}.{draws} {{They}} talks to {listener.name}, not to the user (who "
+                                  f"can see and hear them both, and is \"you\" or \"the user\": never guess their "
+                                  f"gender). " + TOGETHER.format(listener=listener.name) + _voice(speaker)))
+
+def _voice(speaker):
+    """Her in_duets note (character.toml), if she has one: how she sounds with a friend."""
+    return speaker.fill(" " + speaker.in_duets) if speaker.in_duets else ""
 
 # (told only "not about", Ruby still said "Opal's tea is so sweet! Her footsteps are light" with Opal beside her)
 TOGETHER = ("{{They}} speaks straight to {listener}, not about {listener}: every sentence is said to {listener}'s face, "
@@ -73,7 +91,7 @@ def reply(speaker, listener, heard, last=False):
     """The stage direction for answering what the listener just said."""
     text = speaker.fill(f'{listener.name} says to {{name}}: "{heard}" {{name}} answers {listener.name}, not the user, '
                         f"in {{their}} own new words, never repeating what {listener.name} just said. "
-                        + TOGETHER.format(listener=listener.name))
+                        + TOGETHER.format(listener=listener.name) + _voice(speaker))
     if last:
         text += speaker.fill(" {They} wraps the little chat up.")
     return direction(text)

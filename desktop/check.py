@@ -134,9 +134,15 @@ def duet_problems():
             continue
         seen[pair] = name
         try:
-            duets.Pair(os.path.join(duets.DUET_DIR, name))
+            topics = duets.Pair(os.path.join(duets.DUET_DIR, name)).topics
         except (ValueError, KeyError, OSError) as e:
             problems.append(f"character/duets/{name}: {e}")
+            continue
+        for i, topic in enumerate(topics, 1):  # (only the one who starts is told the topic, so it's her card)
+            card = duets.card(topic)
+            if card and card[0] not in {c.lower() for c in Character(topic["starts"]).cards}:
+                problems.append(f"character/duets/{name}: topic {i} card = {topic['card']!r} isn't one of "
+                                f"{topic['starts']}'s cards ([cards] in her character.toml)")
     return problems
 
 if __name__ == "__main__":

@@ -11,6 +11,7 @@ from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QApplication
 from desktop.app import App
 from desktop.body import SIZE
+from desktop.card import hide_draws
 
 TICK_MS = 2000   # each tick, one of them in turn may speak up
 SPACING = SIZE * 1.4   # how far apart their portals are
@@ -158,7 +159,8 @@ class Scene:
         opener = duets.opener(speaker.character, listener.character, topic)
         self.duet = duet = {"speaker": speaker, "listener": listener, "heard": None,
                             "left": pair.length(rng) if pair else STORY_LINES,
-                            "walking": {speaker, listener}, "opener": opener, "topic": topic, "owner": owner}
+                            "walking": {speaker, listener}, "opener": opener, "topic": topic, "owner": owner,
+                            "card": duets.card(topic)}
         left, right = sorted((speaker, listener), key=lambda p: p.body.foot_x)  # meet halfway, face to face
         middle = (left.body.foot_x + right.body.foot_x) / 2
         screen = left.body._screen()
@@ -193,7 +195,10 @@ class Scene:
 
     def duet_said(self, pet, words):
         if self.duet and pet is self.duet["speaker"]:
-            self.duet["heard"] = words
+            card = self.duet.pop("card", None)  # (the topic's card, on its first line)
+            if card:
+                pet.show_card(card, words)
+            self.duet["heard"] = hide_draws(words, pet.card.names) if pet.card else words
 
     def line_done(self, pet):
         """pet's line has been read: the other answers, or the chat is over."""

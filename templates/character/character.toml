@@ -30,6 +30,10 @@ moods = ["happy", "neutral", "sad", "worried", "scared", "angry", "regretful", "
 # them. Left out = she's always all of herself.
 # with_friend_stage = 2
 
+# Optional: how she sounds chatting with another character on the desktop (duets.py adds it to each of her lines'
+# cues), if she loses her voice there. Tally: "{They} keeps {their} usual LOUD stall voice with a friend too..."
+# in_duets = "CHANGE"
+
 # Trust stages 1-5, from the arc table in events.md (shown in the trust bar)
 stage_names = ["CHANGE stage 1", "CHANGE stage 2", "CHANGE stage 3", "CHANGE stage 4", "CHANGE stage 5"]
 

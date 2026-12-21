@@ -71,12 +71,6 @@ class Character:
             raise ValueError("with_friend_stage must be a trust stage, 1-5 (or left out: no mask)")
         quests = c.get("quests", {}) if self.npc else c["quests"]
         self.quests = [(quest_id, int(stage), about) for stage, asks in quests.items() for quest_id, about in asks.items()]
-        self.major_quests = _major_quests(c.get("major_quests", {}), self.moods | self.story_moods, folder)
-        # text the model is stopped from writing in her replies at all (Tally's "…": told not to, Gemma did anyway)
-        self.never_writes = c.get("never_writes", [])
-        if not isinstance(self.never_writes, list) or not all(isinstance(t, str) and t for t in self.never_writes):
-            raise ValueError('never_writes must be a list of text, like ["…", "..."] (or left out)')
-        self.first_visit = c.get("first_visit")  # what her very first greeting is about
         # the card she draws whenever she arrives, and what each means: {"Storm": [upright, reversed], "Window": [one]}
         self.arrival_card, self.cards = c.get("arrival_card"), c.get("cards", {})
         if not all(isinstance(m, list) and len(m) in (1, 2) and all(isinstance(t, str) and t for t in m)
@@ -85,6 +79,16 @@ class Character:
         if self.arrival_card is not None and not (isinstance(self.arrival_card, str) and len(self.cards) > 1
                                                   and "{card}" in self.arrival_card):
             raise ValueError("arrival_card must be text with {card} in it, and needs at least two cards in [cards]")
+        self.major_quests = _major_quests(c.get("major_quests", {}), self.moods | self.story_moods, folder, self.cards)
+        # text the model is stopped from writing in her replies at all (Tally's "…": told not to, Gemma did anyway)
+        self.never_writes = c.get("never_writes", [])
+        if not isinstance(self.never_writes, list) or not all(isinstance(t, str) and t for t in self.never_writes):
+            raise ValueError('never_writes must be a list of text, like ["…", "..."] (or left out)')
+        self.first_visit = c.get("first_visit")  # what her very first greeting is about
+        # how she sounds chatting with another character (duets.py): added to each of her lines' cues
+        self.in_duets = c.get("in_duets")
+        if self.in_duets is not None and not (isinstance(self.in_duets, str) and self.in_duets.strip()):
+            raise ValueError("in_duets must be text (how she sounds chatting with a friend), or left out")
         # her goodbye when the one she came with goes home first and she follows (an NPC: Opal after Ruby)
         self.left_behind = c.get("left_behind")
         if self.left_behind is not None and not isinstance(self.left_behind, str):
@@ -193,7 +197,14 @@ def _by_stage(toml, key, required):
         raise ValueError(f"[{key}] needs a line for stage 1 (they have a daily_minutes limit)")
     return table
 
-def _major_quests(tables, moods, folder=None):
+CARD = re.compile(r"([A-Za-z]+)(?:, (upright|reversed))?")  # a step's force_card = "Sky" or "Sky, reversed"
+
+def parse_card(text):
+    """Parse a card string like 'Sky' or 'Sky, reversed' -> ('sky', True), or None."""
+    match = CARD.fullmatch(text) if isinstance(text, str) else None
+    return (match.group(1).lower(), match.group(2) == "reversed") if match else None
+
+def _major_quests(tables, moods, folder=None, cards=()):
     """[major_quests.N], checked: one moment (starts, done_when) or a story in steps."""
     found = {}
     for stage, q in tables.items():
@@ -217,7 +228,7 @@ def _major_quests(tables, moods, folder=None):
         except re.error as e:
             raise ValueError(f"{where} answer_words isn't a valid pattern: {e}")
         for i, step in enumerate(q.get("steps", []), 1):
-            _check_step(f"{where} step {i}", step, moods, folder)
+            _check_step(f"{where} step {i}", step, moods, folder, cards)
         if "steps" in q and not q["steps"]:
             raise ValueError(f"{where} has no steps")
         found[int(stage)] = q
@@ -239,13 +250,21 @@ def folder_of(name):
                 return folder
     return None
 
-def _check_step(where, step, moods, folder=None):
+def _check_step(where, step, moods, folder=None, cards=()):
     """One story step, checked, with its defaults filled in."""
     if "opens" not in step:
         raise ValueError(f"{where} is missing: opens")
     step.setdefault("leaves", False)
     step.setdefault("away_days", 0)
     step.setdefault("no_time_limit", False)
+    if not isinstance(step.setdefault("card_stays", False), bool):
+        raise ValueError(f"{where}: card_stays must be true or false (keeps the forced card on screen without fading)")
+    if "force_card" in step:
+        parsed = parse_card(step["force_card"])
+        if not parsed:
+            raise ValueError(f'{where}: force_card = {step["force_card"]!r}: write it like "Sky" or "Sky, reversed"')
+        if cards and parsed[0] not in {c.lower() for c in cards}:
+            raise ValueError(f"{where}: force_card {step['force_card']!r} isn't one of the character's cards ([cards])")
     if step.setdefault("ends", "after_it") not in ("after_it", "goodbyes", "duet", "answer", "day", "messages"):
         raise ValueError(f'{where}: ends must be "after_it", "goodbyes", "duet", "answer", "day" or "messages"')
     if not isinstance(step.setdefault("silent", False), bool):
@@ -277,8 +296,10 @@ def _check_step(where, step, moods, folder=None):
     step.setdefault("needs_nice", False)
     if not isinstance(step.setdefault("lingers", 0), int) or step["lingers"] < 0:
         raise ValueError(f"{where}: lingers must be a whole number of days, 0 or more")
-    if step["lingers"] and "mood" not in step:
-        raise ValueError(f"{where}: lingers keeps the step's mood for days after it, so it needs a mood")
+    if "lingers_mood" in step and step["lingers_mood"] not in moods:
+        raise ValueError(f"{where}: lingers_mood {step['lingers_mood']!r} isn't one of the character's moods")
+    if step["lingers"] and "mood" not in step and "lingers_mood" not in step:
+        raise ValueError(f"{where}: lingers keeps a mood for days after it, so it needs mood or lingers_mood")
     if step["ends"] == "goodbyes":
         missing = [key for key in ("goodbyes", "begs", "leaves_line") if key not in step]
         if missing:

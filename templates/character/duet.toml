@@ -12,6 +12,10 @@ lines = [3, 4]   # how many lines a chat has: random in this range
 # of them have at that stage, and never on a secret the other doesn't know.
 #   starts   who starts the chat (a folder: one of the two in the file name)
 #   about    what about (it finishes "starts a little chat with her about ...")
+#   card     optional, for a character with cards ([cards] in her character.toml): one she draws for the other,
+#            like "Room" or "Room, reversed". It must be the starter's card (only she is told the topic). Her cue
+#            only names the card; the game shows it in her card window the way written here, and the other one
+#            only hears *draws a card*.
 
 [[topics]]
 stage = 1

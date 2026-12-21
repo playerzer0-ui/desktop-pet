@@ -1631,7 +1631,7 @@ class CardTest(unittest.TestCase):
         shown = []
         body = SimpleNamespace(think=lambda on: None, play=lambda move: None, emote=lambda emote: None)
         card = SimpleNamespace(names=self.NAMES - {"back"}, draw=lambda *drawn: shown.append(drawn))
-        pet = SimpleNamespace(body=body, card=card, card_shown=False, acted=False)
+        pet = SimpleNamespace(body=body, card=card, card_shown=False, wanted_card=None, acted=False)
         pet.mention = lambda text: pet_class.mention(pet, text)
         pet.mention("That's a Storm, customer!")
         pet.mention("Or is it the Moon?")
@@ -2674,6 +2674,94 @@ class SceneTest(unittest.TestCase):
         answer = duets.reply(pip(), ves, "Your bread is flat!", last=True)
         self.assertIn('Vesper says to Pip: "Your bread is flat!" Pip answers Vesper', answer)
         self.assertIn("wraps the little chat up", answer)
+
+    def test_the_other_one_only_hears_that_a_card_was_drawn(self):
+        """Ruby can't see the card window, so Tally can call the Room safety when it landed reversed: Ruby hears
+        *draws a card*, never which card or which way up."""
+        from desktop.card import hide_draws
+        names = ["room", "storm", "back"]
+        self.assertEqual(hide_draws("*grins* *draws Room, reversed* The Room! Safety!", names),
+                         "*grins* *draws a card* The Room! Safety!")
+        self.assertEqual(hide_draws("*draws closer to you* Hi!", names), "*draws closer to you* Hi!")
+        tally, ruby = Character("tally"), Character("ruby")
+        scene, _ = self.scene([tally, ruby])
+        t, r = scene.pets
+        for p in scene.pets:
+            p.ready, p.wants_open, p.lines = True, False, []
+            p.brain.duet = p.lines.append
+            p.snap = {"summary": {"stage": 3}, "memories": []}
+        pair = scene.pairs[frozenset(("tally", "ruby"))]
+        pair.lines = (2, 2)
+        room = next(topic for topic in pair.topics if topic.get("card") == "Room, reversed")
+        pair.pick = lambda *a, **k: room
+        scene.next_pair = pair
+        scene.quiet_since -= scene.duet_gap + 1000
+        scene.tick()
+        for p in scene.pets:
+            scene.arrived(p)
+        self.assertIn("*draws Room*", t.lines[-1], "Tally is told which card to draw")
+        self.assertNotIn("reversed", t.lines[-1], "told it was reversed, she said so to Ruby")
+        from mind.session import Turn
+        drawn = []
+        t.card.draw = lambda *card: drawn.append(card)
+        t.on_speaking("duet")
+        t.on_spoke(Turn("*draws Room* The Room, Ruby! Shelter and rest!", "duet", None, "happy", 1.0, {},
+                        6, 6, 0, 0))
+        self.assertEqual(drawn, [], "her own *draws Room* shows it, as the bubble reaches it")
+        t.on_acted("draws Room")
+        self.assertEqual(drawn, [("room", True)], "the card window shows the topic's card, reversed")
+        t.bubble.active = False
+        t.on_done()
+        self.assertTrue(r.lines, "Ruby should answer")
+        self.assertIn('"*draws a card* The Room, Ruby! Shelter and rest!"', r.lines[-1])
+        self.assertNotIn("reversed", r.lines[-1])
+
+    def test_a_duet_card_shows_even_if_she_forgets_it(self):
+        """Gemma left the draw out of every duet line it was asked for (*slides the Mask card back into the deck*).
+        The topic's card shows anyway, unless she drew or named another one."""
+        from desktop import app as A
+        class Fake:
+            names = ["room", "mask", "storm", "back"]
+            def __init__(self): self.shown = []
+            def draw(self, *card): self.shown.append(card)
+        for reply, wanted, later in (("Vesper, you walk like a PRO!", [("mask", False)], None),
+                                     ("*draws Mask, reversed* Ooh!", [], ("mask", False)),
+                                     ("*draws Storm, upright* WOW!", [], None),
+                                     ("The Storm card says so!", [], None)):
+            pet = type("Pet", (), {"card": Fake(), "card_shown": False, "wanted_card": None})()
+            A.App.show_card(pet, ("mask", False), reply)
+            self.assertEqual(pet.card.shown, wanted, reply)
+            self.assertEqual(pet.wanted_card, later, f"{reply}: her own draw shows it, the game's way up")
+
+    def test_tally_draws_only_in_chats_she_starts(self):
+        """Only the one who starts a chat is told its topic, so a card drawn in it must be the starter's own."""
+        from unittest import mock
+        from desktop import check
+        from progress import duets
+        drawn = 0
+        for name in sorted(os.listdir(duets.DUET_DIR)):
+            for topic in duets.Pair(os.path.join(duets.DUET_DIR, name)).topics:
+                self.assertNotRegex(topic["about"], r"\*draws", f"{name}: a card goes in card =, not in about")
+                if duets.card(topic):
+                    self.assertTrue(Character(topic["starts"]).cards, f"{name}: {topic['starts']} has no cards")
+                    drawn += 1
+        self.assertGreaterEqual(drawn, 7)
+        self.assertEqual(check.duet_problems(), [])
+        folder = tempfile.mkdtemp()
+        with open(os.path.join(folder, "pip-tally.toml"), "w", encoding="utf-8") as f:
+            f.write('[[topics]]\nstage = 1\nstarts = "pip"\nabout = "x"\ncard = "Room"\n'
+                    '[[topics]]\nstage = 1\nstarts = "tally"\nabout = "y"\ncard = "Teapot"\n')
+        with mock.patch.object(duets, "DUET_DIR", folder):
+            problems = check.duet_problems()
+        self.assertEqual(len(problems), 2, problems)
+        with open(os.path.join(folder, "pip-tally.toml"), "w", encoding="utf-8") as f:
+            f.write('[[topics]]\nstage = 1\nstarts = "tally"\nabout = "y"\ncard = "Room upside down"\n')
+        with mock.patch.object(duets, "DUET_DIR", folder):
+            self.assertIn("Room, reversed", check.duet_problems()[0])
+        for other in ("pip", "mira", "ruby"):
+            pair = duets.load(["tally", other])
+            self.assertIsNotNone(pair, f"Tally has no chats with {other}")
+            self.assertEqual({t["stage"] for t in pair.topics}, {1, 2, 3, 4, 5})
 
     def chatty_scene(self, characters=None):
         """A scene where everyone is here, greeted and quiet, with their duet calls recorded."""
@@ -4875,6 +4963,191 @@ class YieldTest(unittest.TestCase):
                 ({"opens": "x", "ends": "day", "needs": ["opal", "ruby"]}, "an NPC can't")]:
             with self.assertRaisesRegex(ValueError, re.escape(says)):
                 _check_step("[major_quests.3] step 1", dict(step), moods, "ruby")
+
+
+class TallyStoryTest(unittest.TestCase):
+    """Tally's 4-day stage 3 story (the-private-reading): her deck keeps flipping Sky until her loud mask cracks."""
+
+    def setUp(self):
+        from mind import session
+        self.session = session
+        self.real = session.start_server, session.warm_up, session.ask
+        self.judged, self.notes, self.tokens = None, [], []
+
+        def ask(messages, question, on_text=None, keep=1, moods=None, note=None, slot=0, **kw):
+            self.tokens.append(kw.get("max_tokens", 200))
+            self.notes.append(note)
+            messages += [{"role": "user", "content": question}, {"role": "assistant", "content": "ok [nice]"}]
+            return "ok", {}, "nice", "happy", self.judged
+        session.start_server = lambda say, slots=1: None
+        session.warm_up = lambda messages, fixed, slot=0: ("loaded", 2000)
+        session.ask = ask
+        self.path = gated_save(points=trust.TRUST_POINTS[6] - 1, trust_level=6)
+        trust.start(self.path, self.tally().gates)
+
+    def tearDown(self):
+        self.session.start_server, self.session.warm_up, self.session.ask = self.real
+
+    def tally(self):
+        c = Character("tally")
+        c.save_path, c.log_path, c.events = self.path, os.path.join(TMP, "tally.log"), []
+        return c
+
+    def saved(self):
+        from engine.save import load_save
+        data = load_save(self.path)
+        data.gates = self.tally().gates
+        return data
+
+    def at_step(self, step):
+        from engine.save import load_save, write_save
+        data = load_save(self.path)
+        data["story"] = {"quest": "the-private-reading", "step": step, "begun": False, "back_on": None, "goodbyes": 0}
+        write_save(data)
+
+    def sitting(self):
+        s = self.session.Session(self.tally(), say=lambda *_: None)
+        s.quests.next = time.time() + 3600
+        from mind import idle
+        s.idle.fired = {(datetime.date.today().isoformat(), h, m) for h, m, _ in idle.CLOCK}
+        return s
+
+    def test_her_story_is_set_up(self):
+        from desktop import check
+        t = self.tally()
+        steps = t.major_quests[3]["steps"]
+        self.assertEqual([s["ends"] for s in steps], ["after_it", "messages", "answer"])
+        self.assertEqual([s.get("force_card") for s in steps], ["Sky", "Sky", None])
+        self.assertEqual([s["card_stays"] for s in steps], [False, True, False])
+        self.assertEqual(steps[1]["lingers_mood"], "worried")
+        self.assertEqual(check.cast_problems(), [])
+
+    def test_day_1_summons_flashes_sky_and_leaves(self):
+        from progress import story
+        s = self.sitting()
+        self.assertEqual(s.snapshot()["summary"]["forced_card"], ("sky", False, False))
+        turn = s.open()
+        self.assertTrue(turn.major_raised and turn.leaving)
+        self.assertEqual(turn.forced_card, ("sky", False, False))
+        self.assertIsNone(turn.card, "no ordinary arrival card on a story step")
+        self.assertTrue(story.away(self.saved()))
+
+    def test_day_3_forced_sky_until_she_breaks(self):
+        self.at_step(1)
+        s = self.sitting()
+        self.assertEqual(s.snapshot()["summary"]["forced_card"], ("sky", False, True))
+        turn = s.open()
+        self.assertEqual(turn.mood, "happy")
+        self.assertEqual(turn.forced_card, ("sky", False, True))
+        for message in ("how did the reading go?", "wait, that card is Sky, not Coin"):
+            turn = s.user_says(message)
+            self.assertEqual(turn.mood, "happy")
+            self.assertEqual(turn.forced_card, ("sky", False, True))
+            self.assertIn("badly rattled", self.notes[-1])
+        turn = s.user_says("Tally, stop shuffling and tell me what happened")
+        self.assertEqual(turn.mood, "worried")
+        self.assertIsNone(turn.forced_card, "once her mask snaps, the forced card releases")
+        self.assertIsNone(s.snapshot()["summary"]["forced_card"])
+        self.assertEqual(self.tokens[-1], 400)
+        self.assertIn("loud showman act finally snaps", self.notes[-1])
+        self.assertFalse(turn.story_done, "day 4's answer opens stage 4")
+        self.assertEqual(self.saved()["story"]["step"], 2)
+        after = s.user_says("I'm here, take a breath")
+        self.assertEqual(after.mood, "worried", "lingers worried for the rest of today, not happy")
+        self.assertIsNone(after.forced_card)
+        self.assertIn("quiet, shaken and genuinely frightened", self.notes[-1])
+
+    def test_day_4_choice_completes_quest(self):
+        self.at_step(2)
+        s = self.sitting()
+        turn = s.open()
+        self.assertIsNone(turn.forced_card)
+        self.assertIsNone(turn.card)
+        self.assertEqual(turn.mood, "worried")
+        self.judged = True
+        turn = s.user_says("I think you should warn the docks, they deserve to know")
+        self.assertTrue(turn.story_done and turn.stage_up)
+        saved = self.saved()
+        self.assertIn("major-the-private-reading", saved["quests_done"])
+        self.assertNotIn("story", saved)
+
+    def test_bad_forced_card_and_lingers_mood_fail_at_load(self):
+        from engine.character import _check_step
+        moods, cards = {"happy", "worried"}, {"Sky": ["a loss"]}
+        for step, says in [
+                ({"opens": "x", "force_card": "Sky, sideways"}, 'write it like "Sky"'),
+                ({"opens": "x", "force_card": "Moon"}, "isn't one of the character's cards"),
+                ({"opens": "x", "card_stays": "yes"}, "card_stays must be true or false"),
+                ({"opens": "x", "lingers": 1, "lingers_mood": "shaken"}, "lingers_mood 'shaken'")]:
+            with self.assertRaisesRegex(ValueError, re.escape(says)):
+                _check_step("[major_quests.3] step 1", dict(step), moods, "tally", cards)
+
+    def test_diary_skips_her_cards(self):
+        t = self.tally()
+        self.assertTrue(memory.about_her_cards("The user pulled coin instead of sky.", t))
+        self.assertTrue(memory.about_her_cards("The user asked for a tarot reading.", t))
+        self.assertTrue(memory.about_her_cards("The user has never drawn a card for themselves.", t))
+        self.assertTrue(memory.about_her_cards("The user is going up to the house on the hill for readings.", t))
+        card_chat = "User: coin? that is not coin\nUser: yea the sky sure is bright\nUser: and u pull sky"
+        self.assertTrue(memory.about_her_cards("The user finds the sky bright.", t, card_chat))
+        self.assertFalse(memory.about_her_cards("The user likes watching the sky at night.", t))
+        self.assertFalse(memory.about_her_cards("The user likes watching the sky at night.", t, "User: I love stargazing"))
+        self.assertFalse(memory.about_her_cards("The user pulled a muscle at the gym.", t, card_chat))
+        self.assertFalse(memory.about_her_cards("The user pulled coin instead of sky.", pip()))
+
+    def test_diary_skips_pure_questions_about_her(self):
+        """A sitting of pure questions about the character ("are you still...", "why did you...") writes no diary."""
+        from engine import llm
+        from unittest import mock
+        asked = [
+            "are you still going up to the house on the hill for readings?",
+            "have you ever drawn a card for yourself?",
+            "what does the Window card mean to you now?",
+            "do you still hate the Train card?",
+        ]
+        messages = [m for q in asked for m in ({"role": "user", "content": q}, {"role": "assistant", "content": "ok"})]
+        with mock.patch.object(llm, "chat", side_effect=AssertionError("should not call llm when only questions")):
+            self.assertEqual(memory.write_diary({}, messages, 0, self.tally()), [])
+        self.assertTrue(memory._question_about_her("why did you agree to read for them?"))
+        self.assertFalse(memory._question_about_her("do you think I should quit my job?"))
+
+    def test_stage_5_retires_stage_4_hill_and_never_drawn_lines(self):
+        t = self.tally()
+        p5 = t.staged("persona.md", 5)
+        l5 = t.staged("lore.md", 5)
+        self.assertNotIn("pays her well for private readings", p5)
+        self.assertIn("STOPPED going", p5)
+        self.assertNotIn("She has never once drawn a card for herself", l5)
+        self.assertIn("puts it right back face-down without looking", l5)
+        self.assertIn("a warm place where nothing is written yet", l5)
+
+    def test_forced_card_survives_snapshot_while_bubble_types(self):
+        """Day 1 ends 'after_it', so snapshot clears forced_card BEFORE the typewriter reaches *draws Coin, upright*."""
+        from types import SimpleNamespace
+        from desktop import app as A
+        draws = []
+        card = SimpleNamespace(
+            names={"coin", "sky", "ledger"}, face=None, reversed=False, stay=False,
+            draw=lambda n, r=False, stay=False: draws.append((n, r, stay)),
+            release=lambda: draws.append(("release",)),
+        )
+        pet = SimpleNamespace(
+            card=card, card_shown=False, wanted_card=None, forced_card=("sky", False, False),
+            acted=False, snap={"summary": {"forced_card": None}},
+            body=SimpleNamespace(think=lambda *_: None, play=lambda *_: None, emote=lambda *_: None),
+        )
+        pet.mention = lambda text: A.App.mention(pet, text)
+        turn = SimpleNamespace(
+            forced_card=("sky", False, False), card=None,
+            reply="Soren summoned me! *draws Coin, upright* Pure Ledger energy!",
+        )
+        # spoke fires before the typewriter reaches *draws Coin, upright*, and snapshot already cleared forced_card
+        A.App.draw_arrival_card(pet, turn)
+        self.assertEqual(draws, [], "waits for the typewriter to reach *draws Coin, upright*")
+        A.App.on_acted(pet, "draws Coin, upright")
+        self.assertEqual(draws, [("sky", False, False)], "flips Sky once, never Coin afterwards")
+        A.App.mention(pet, "Pure Ledger energy!")
+        self.assertEqual(draws, [("sky", False, False)], "card_shown blocks a second draw from Ledger")
 
 
 if __name__ == "__main__":

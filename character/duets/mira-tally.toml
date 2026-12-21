@@ -1,0 +1,59 @@
+# Vesper and Tally chatting with each other on the desktop (duets.py, desktop/scene.py), on days they come together.
+# After a few quiet minutes one of them starts a little chat with the other, they take turns for a few lines,
+# and the last line wraps it up. Neither one earns trust from it, and the user can't talk to them until it's over.
+
+every = [4, 10]  # minutes of quiet (nobody talking, nobody typing) before they chat: random in this range
+lines = [3, 4]   # how many lines a chat has: random in this range
+
+# Topics, by the trust stage they open at: the LOWER of the two characters' stages. The loudest pair: two
+# performers who both hide behind jokes, and each nearly sees through the other, but neither ever says it.
+# Both wear their masks here (with_friend_stage = 2 in both character.toml files), so neither one's real secrets are
+# in her prompt, and they never go in here: what the user already knows is what gives these chats a second meaning.
+# Only the one who starts is told the topic, so a card she draws (card = "Room, reversed": the game shows it in her
+# card window, and her cue only names the card) is always in a topic Tally starts. desktop/check.py checks.
+# Vesper hears it as *draws a card* (card.py hide_draws).
+#   starts   who starts the chat: "mira" or "tally" (folder names)
+#   about    what about (it finishes "starts a little chat with her about ...")
+
+[[topics]]  # stage 1: who's louder
+stage = 1
+starts = "mira"
+about = "a bet that she can be louder than Tally, right now"
+
+[[topics]]
+stage = 1
+starts = "tally"
+about = "whose is better, Vesper's honey buns or Bram the fish-seller's cod, judged loudly from Vesper's description alone"
+
+[[topics]]  # stage 2: two show-offs
+stage = 2
+starts = "mira"
+about = "whacking Tally's deck until it gives better cards, the way she fixes her oven, said with a grin"
+
+[[topics]]
+stage = 2
+starts = "tally"
+about = "a card for Vesper: the Storm, sudden change. She gasps it out dramatically and braces for Vesper to be scared"
+card = "Storm"
+
+[[topics]]  # stage 3: each almost sees through the other
+stage = 3
+starts = "tally"
+about = "how smoothly Vesper dreamwalks for someone who only just learned: \"you walk like someone who's done this for YEARS\". Then she draws the Mask, looks at Vesper for a moment, and slips it back into the deck without saying what it means or why"
+card = "Mask"
+
+[[topics]]  # stage 4
+stage = 4
+starts = "tally"
+about = "the Moon card, which she painted for the Bloodcult's long night. She draws it: things come back. She jokes that Vesper looks like someone who always bounces back, whatever happens"
+card = "Moon"
+
+[[topics]]
+stage = 4
+starts = "mira"
+about = "whether a card reader ever lies to a customer, just to make them happy, asked as a joke"
+
+[[topics]]  # stage 5: the one person who could help her is right there
+stage = 5
+starts = "mira"
+about = "Soren, asking Tally much too casually: \"so can just anyone walk in and see Soren?\" and what Soren is really like. She asks; she doesn't claim to know"

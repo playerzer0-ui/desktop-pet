@@ -127,7 +127,8 @@ Rules:
   health (a made-up example, never write it: "- (lasting) {example3}"). Plans, events, feelings and news are never
   lasting, and most notes aren't.
 - Keep names of people, pets and places exactly as the user wrote them.
-- Only write what the user actually said. Never add details, reasons or guesses of your own.
+- Only write what the user actually said. Never add details, reasons or guesses of your own, and never turn a question
+  or joke into a fact (if the user asks "I'm not dying, am I?", they did NOT say they are worried about dying).
 - Don't guess anyone's gender: use their name, or "the user" / "they", unless the user said "he" or "she".
 - Turn relative dates into real ones using today's date (for example "this Friday" becomes "Friday 2026-10-23").
 - Only facts from the user's own lines. A "({name} had said: ...)" line is only there to explain a short reply.
@@ -135,8 +136,9 @@ Rules:
   made a decision), write the new version (a made-up example, never write it: "{example2}").
 - Otherwise skip anything already in "Already remembered".
 - Never write anything the user didn't say this time. Most sittings have nothing new: then write NONE.
-- Don't write about {name} or {their} world, about {name}'s memory, about the conversation itself (like what the user
-  asked or tried to recall), or small talk.
+- Don't write about {name} or {their} world (including tarot cards or readings), about {name}'s memory, about the
+  conversation itself (like what the user asked or tried to recall), passing observations (like the sky being bright or
+  the weather), or small talk.
 If nothing new is worth remembering, write only: NONE"""
 
 EXAMPLES = ["The user's friend NR complains that everyone at their university uses AI.",  # (never kept: heard_it)
@@ -169,9 +171,9 @@ def worth_keeping(note, character, slot=0):
         "name, people or pets in their life, where they live, their work or studies, a plan or event, something they "
         "love or can't stand, or how they feel about something that happened to them and why.\n"
         "Answer no if it is small talk, a greeting, an apology, a joke, a bare mood with no reason (\"they are happy\", "
-        "\"they are having fun\"), something they only want or feel like right now (\"they want pie\", \"they would "
-        "like a nap\"), something vague (\"they don't know anything\"), or about {name}, {their} world or the "
-        "conversation itself.")
+        "\"they are having fun\"), a passing observation or weather remark (\"the user finds the sky bright\", \"it is "
+        "cold today\"), something they only want or feel like right now (\"they want pie\", \"they would like a nap\"), "
+        "something vague (\"they don't know anything\"), or about {name}, {their} world or the conversation itself.")
     try:
         answer = llm.pick([{"role": "system", "content": "You check whether a diary note is worth keeping. Answer yes "
                                                          "or no."},
@@ -220,9 +222,17 @@ def heard_it(note, heard):
     names = [w for w in re.findall(r"[A-Za-z][\w'-]*", note)[1:] if w[0].isupper() and w.lower() not in CALENDAR]
     return all(re.sub(r"'s$", "", n).lower() in heard.lower() for n in names)
 
+FIRST_PERSON = re.compile(r"\b(?:i|i'm|i've|i'll|i'd|my|me|mine|we|we're|we've|our)\b", re.I)
+
+def _question_about_her(text):
+    """True for a pure question with no first-person words ("are you still going up the hill?", "why did you agree?"):
+    it asks about the character or her world, never states a fact about the user, and Gemma often flips "you" into "the user"."""
+    s = text.strip()
+    return s.endswith("?") and not FIRST_PERSON.search(s)
+
 def write_diary(save, messages, start, character, slot=0):
     """At goodbye: the model writes notes about the user from messages[start:]. Returns the new ones."""
-    lines = []
+    lines, user_count = [], 0
     # only the user's words, so her guesses can't become facts. A short reply ("yes!") keeps the question
     # she had just asked, for context: only the question, or her own news became notes about the user.
     they_said = ""
@@ -231,10 +241,13 @@ def write_diary(save, messages, start, character, slot=0):
             words = re.sub(r"\*[^*]*\*", "", re.sub(r"\s*\[(nice|neutral|rude|mood:\s*\w+)\]", "", m["content"]))
             they_said = " ".join(q.strip() for q in re.findall(r"[^.!?…]*\?", words))
         elif not is_direction(m["content"]):
+            user_count += 1
+            if _question_about_her(m["content"]):
+                continue  # a pure question about her/her world: never a fact about the user
             if len(m["content"].split()) < 6 and they_said:
                 lines.append(f"({character.name} had said: {they_said})")
             lines.append("User: " + m["content"])
-    if sum(line.startswith("User: ") for line in lines) < MIN_MESSAGES:
+    if user_count < MIN_MESSAGES or not any(line.startswith("User: ") for line in lines):
         return []
     heard = "\n".join(lines)
     # what she already knows, plus old notes this sitting mentions (so a change to one is written as an update)
@@ -265,6 +278,7 @@ def write_diary(save, messages, start, character, slot=0):
                 or PASSING_WANT.match(note) or QUOTES_THE_CHAT.search(note)
                 or not heard_it(note, heard)
                 or names_a_character(note, everyone)
+                or about_her_cards(note, character, user_lines)
                 or from_her_world(note, user_lines, world) or not worth_keeping(note, character, slot)):
             continue
         lasting = lasting and not PASSING.search(note)  # ("The user is resting" was marked lasting)
@@ -308,6 +322,26 @@ PASSING_WANT = re.compile(r"^(?:the user|they)\s+(?:(?:wants?|would (?:like|love
 def names_a_character(note, everyone):
     """True if a note names a character: the model sometimes takes the user for one ("The user's friend Pip")."""
     return any(re.search(rf"\b{re.escape(name)}\b", note) for name in everyone)
+
+_CARD_TALK = re.compile(r"\b(?:pull|pulled|pulls|drew|draw|draws|drawn|flip|flipped|flips|shuffle|shuffled|shuffles|tarot|deck|card|cards|reading|readings)\b", re.I)
+_CARD_PHRASE = re.compile(r"\b(?:tarot|deck|card readings?|(?:draw|drew|drawn|pull|pulled)\s+a\s+card|for\s+readings?)\b", re.I)
+
+def about_her_cards(note, character, heard=""):
+    """True if a note is about a character's tarot/cards ("The user pulled coin instead of sky."), even lowercase.
+    Also catches a note naming a card ("The user finds the sky bright.") when the sitting was talking about her cards."""
+    if not getattr(character, "cards", None):
+        return False
+    cards = {c.lower() for c in character.cards}
+    words = set(re.findall(r"[a-z]+", note.lower()))
+    hit = words & cards
+    if _CARD_TALK.search(note):
+        return bool(hit) or bool(_CARD_PHRASE.search(note))
+    if hit and heard:
+        low = heard.lower()
+        heard_words = set(re.findall(r"[a-z]+", low))
+        if _CARD_TALK.search(low) or len(heard_words & cards) >= 2:
+            return True
+    return False
 
 def same_fact(a, b):
     """True if most of a's words are already in b (measured on a, so a bigger update isn't taken for a repeat)."""

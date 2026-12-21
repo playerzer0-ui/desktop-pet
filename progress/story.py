@@ -12,6 +12,7 @@ A step that's due waits for your next visit. Progress is kept in the save:
 import datetime, re
 from mind import memory
 from progress import quests, trust
+from engine.character import parse_card
 from engine.save import write_save
 
 def away(save, today=None):
@@ -215,6 +216,21 @@ class Story:
         left = lingering(save, character=self.character)
         return left["mood"] if left else None
 
+    def forced_card(self, save, present=None, today=None):
+        """The card this step forces into her card window as (name, reversed, stays), or None.
+        Inactive while she's writing her breaking reply (the mask has dropped)."""
+        if self.breaking:
+            return None
+        step = current_step(save, self.character)
+        if not step:
+            due = next_step(save, self.character, today)
+            if due and fits(due, self.character.folder, present) and not away(save, today):
+                step = due
+        if step and step.get("force_card"):
+            name, rev = parse_card(step["force_card"])
+            return name, rev, bool(step.get("card_stays"))
+        return None
+
     def unfinished(self, save):
         """True while the story's quest isn't done (False in its epilogue)."""
         progress = save.get("story")
@@ -306,9 +322,10 @@ class Story:
         progress = save["story"]
         quest = _quest(self.character, progress["quest"])
         step = quest["steps"][progress["step"]]
-        if step.get("mood") and step.get("lingers"):  # an injury doesn't heal the moment the step is over
+        lingers_mood = step.get("lingers_mood") or step.get("mood")
+        if lingers_mood and step.get("lingers"):  # an injury doesn't heal the moment the step is over
             last = today + datetime.timedelta(days=step["lingers"] - 1)
-            save["lingering"] = {"mood": step["mood"], "until": last.isoformat(),
+            save["lingering"] = {"mood": lingers_mood, "until": last.isoformat(),
                                  "quest": quest["id"], "step": progress["step"], "silent": step.get("silent", False)}
         last_step = progress["step"] + 1 >= len(quest["steps"])
         completed = (last_step or step["completes"]) and "major-" + quest["id"] not in save.get("quests_done", [])

@@ -53,6 +53,7 @@ class Turn:
     leaving: bool = False       # her story sends her home after this
     story_done: bool = False    # the next stage is open
     card: tuple | None = None   # the card she was told to draw as she arrived: (its name in lowercase, reversed)
+    forced_card: tuple | None = None  # story step overrides her card window: (name, reversed, stays)
 
     @property
     def stage_up(self):
@@ -278,6 +279,7 @@ class Session:
         summary["talks_on_goodbye"] = (self.story.begs_on_goodbye(self.save)
                                        or roster.invite_due(self.save, self.character))
         summary["mood_locked"] = self.story.mood(self.save, self.present)  # her mood doesn't settle back
+        summary["forced_card"] = self.story.forced_card(self.save, self.present)
         summary["story_duet"] = self.story.duet(self.save)
         summary["context"] = (self.context_tokens, self.n_ctx)
         return {"summary": summary, "memories": [dict(m) for m in self.memories]}
@@ -318,6 +320,7 @@ class Session:
         if kind == "user" and not self.character.npc:
             feeling, judged = self._judged(text, feeling, judged, judging)
         self.transcript += self.messages[-2:]
+        forced_card = self.story.forced_card(self.save, self.present)
         mood = self.story.mood(self.save, self.present) or mood  # a story step can hold her mood
         self.save["mood"] = mood or self.mood
         done, major_done, outcome = self._after_reply(text, kind, feeling, judging, judged)
@@ -335,7 +338,7 @@ class Session:
                     # (only once she has said her time-up goodbye: when time ran out while she answered you, she
                     #  vanished after an ordinary reply, with no goodbye, and Pip's invitation was never given)
                     time_up=self.said_goodbye and self.minutes_left is not None and self.minutes_left <= 0,
-                    leaving=leaving, story_done=outcome == "done")
+                    leaving=leaving, story_done=outcome == "done", forced_card=forced_card)
         if turn.context_used:
             self.context_tokens = turn.context_used
         self._log_turn(turn, text, tagged=mood is not None)

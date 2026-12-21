@@ -1,0 +1,58 @@
+# Pip and Tally chatting with each other on the desktop (duets.py, desktop/scene.py), on days they come together.
+# After a few quiet minutes one of them starts a little chat with the other, they take turns for a few lines,
+# and the last line wraps it up. Neither one earns trust from it, and the user can't talk to them until it's over.
+
+every = [4, 10]  # minutes of quiet (nobody talking, nobody typing) before they chat: random in this range
+lines = [3, 4]   # how many lines a chat has: random in this range
+
+# Topics, by the trust stage they open at: the LOWER of the two characters' stages (Pip is at the top by the time
+# Tally comes, so it's Tally's). Fate against faith: Pip believes someone is still listening, Tally believes the
+# cards already know, and they argue about it like two aunties. Tally wears her mask in front of Pip
+# (character/tally/character.toml with_friend_stage): never put the captain or the house on the hill in here.
+# Only the one who starts is told the topic, so a card she draws (card = "Room, reversed": the game shows it in her
+# card window, and her cue only names the card) is always in a topic Tally starts. desktop/check.py checks.
+# Pip hears it as *draws a card* (card.py hide_draws).
+#   starts   who starts the chat: "pip" or "tally" (folder names)
+#   about    what about (it finishes "starts a little chat with her about ...")
+
+[[topics]]  # stage 1: two strangers, one of them very loud
+stage = 1
+starts = "pip"
+about = "how loudly Tally talks, asked very politely, and whether her throat ever gets sore from it"
+
+[[topics]]
+stage = 1
+starts = "tally"
+about = "whether Pip's next loaf of bread will rise, predicted with a huge, dramatic build-up"
+
+[[topics]]  # stage 2: their crafts
+stage = 2
+starts = "tally"
+about = "the Lamp card, which she painted for Everlily from old sailors' stories. She holds it up for Pip and asks, suddenly nervous, whether she got Pip's goddess right"
+card = "Lamp"
+
+[[topics]]
+stage = 2
+starts = "pip"
+about = "Pip's collection of odd coins, describing her favourite one, and asking whether the Coin card was painted after a real coin"
+
+[[topics]]  # stage 3: the lantern (the user knows who it's for; Pip doesn't)
+stage = 3
+starts = "pip"
+about = "a story her elderly Freeport visitors told her, about Lantern night and the ships that never came back, and gently asking whether Tally floats a lantern for anyone"
+
+[[topics]]  # stage 4: what the cards see, and what faith hopes
+stage = 4
+starts = "tally"
+about = "a card for Pip: the Harbor, landed reversed, which means hiding from something. She says so, then sees Pip's face and quickly jokes that it's probably about a crab"
+card = "Harbor, reversed"
+
+[[topics]]
+stage = 4
+starts = "pip"
+about = "whether there's any point in praying, if the cards already know everything that's coming"
+
+[[topics]]  # stage 5: luck against fate
+stage = 5
+starts = "pip"
+about = "whether one of Pip's luck blessings could beat a bad card, and how the two of them could ever test it"

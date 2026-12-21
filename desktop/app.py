@@ -51,6 +51,8 @@ class App:
         self.last_squish = 0.0
         self.acted = False  # an *action* in her current reply got its own move
         self.card_shown = False  # her current reply has shown a card
+        self.wanted_card = None  # (name, reversed): the card the game picked for her current reply, if she draws it
+        self.forced_card = None  # (name, reversed, stays): story step overrides any card her current reply draws
         self.restaging = False  # re-reading her prompt for a new stage
         self.time_up = False      # she goes home after her latest reply
         self.going_home = False   # leaving because her time is up
@@ -233,6 +235,8 @@ class App:
         self.body.think(True)  # "…" until her first words show up
         self.calm_down.stop()
         self.acted = self.card_shown = False
+        self.wanted_card = None
+        self.forced_card = self.snap["summary"].get("forced_card") if self.snap else None
         self.bubble.start()
         self.follow()
 
@@ -253,8 +257,14 @@ class App:
         """She does an *action*: act it out with a move and an emote (and if it draws a card, show the card)."""
         self.body.think(False)
         drawn = parse_draw(action, self.card.names) if self.card else None
+        if drawn and self.wanted_card and drawn[0] == self.wanted_card[0]:
+            drawn = self.wanted_card  # (the game's way up: Tally's cue for Ruby's Room only says *draws Room*)
         if drawn:
-            self.card.draw(*drawn)
+            forced = getattr(self, "forced_card", None)
+            if forced:
+                self.card.draw(forced[0], forced[1], stay=forced[2])
+            else:
+                self.card.draw(*drawn)
             self.card_shown = True
         else:
             self.mention(action)
@@ -265,25 +275,56 @@ class App:
         self.body.emote(emote)
 
     def draw_arrival_card(self, turn):
-        """Show the card she was told to draw as she arrived if her words don't (Gemma sometimes leaves the draw
-        out). A card she did draw, or another one she named, wins: it's the one she talks about."""
-        if not turn.card or not self.card:
+        """Show the card she was told to draw as she arrived, if her words don't (or a story step's forced card)."""
+        self.forced_card = turn.forced_card
+        if turn.forced_card:
+            if not self.card:
+                return
+            name, rev, stay = turn.forced_card
+            names = self.card.names
+            will_show = (any(parse_draw(a, names) for a in ACTION.findall(turn.reply))
+                         or bool(parse_mention(turn.reply, names)))
+            if will_show and not self.card_shown:
+                return  # the typewriter will reach her draw/mention and show the forced card then
+            if not self.card_shown or (self.card.face, self.card.reversed, self.card.stay) != (name, rev, stay):
+                self.card.draw(name, rev, stay=stay)
+                self.card_shown = True
+            return
+        if self.card and self.card.stay:
+            self.card.release()
+        if turn.card:
+            self.show_card(turn.card, turn.reply)
+
+    def show_card(self, card, reply):
+        """Show `card` (name, reversed), the one the game picked for her, if her words don't (Gemma sometimes leaves
+        the draw out, or draws it the wrong way up). Another card she drew or named wins: it's the one she talks
+        about. If she draws it herself, her *action* shows it (on_acted), the game's way up."""
+        if not self.card:
             return
         names = self.card.names
-        if any(parse_draw(action, names) for action in ACTION.findall(turn.reply)):
+        drawn = [d for d in (parse_draw(action, names) for action in ACTION.findall(reply)) if d]
+        if drawn:
+            if drawn[0][0] == card[0]:
+                self.wanted_card = card
+                if self.card_shown and (self.card.face, self.card.reversed) != card:  # (her action came first)
+                    self.card.draw(*card)
             return
-        named = parse_mention(turn.reply, names)
-        if named and named[0] != turn.card[0]:
+        named = parse_mention(reply, names)
+        if named and named[0] != card[0]:
             return
-        if not self.card_shown or (self.card.face, self.card.reversed) != turn.card:
-            self.card.draw(*turn.card)
+        if not self.card_shown or (self.card.face, self.card.reversed) != card:
+            self.card.draw(*card)
         self.card_shown = True
 
     def mention(self, text):
         """She names a card without drawing it: show it, unless this reply has already shown one."""
         named = parse_mention(text, self.card.names) if self.card and not self.card_shown else None
         if named:
-            self.card.draw(*named)
+            forced = getattr(self, "forced_card", None)
+            if forced:
+                self.card.draw(forced[0], forced[1], stay=forced[2])
+            else:
+                self.card.draw(*named)
             self.card_shown = True
 
     def on_typed(self):

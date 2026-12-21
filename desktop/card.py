@@ -41,6 +41,12 @@ def parse_draw(action, names):
         return None
     return match.group(1).lower(), bool(REVERSED.search(action[match.end():]))
 
+def hide_draws(text, names):
+    """Her words as someone beside her hears them in a duet: each *action* that draws a card becomes *draws a card*.
+    The card window shows the user which card and which way up; the other one only knows a card was drawn (Ruby can't
+    see it at all, so Tally can tell her the Room is safety when it landed reversed)."""
+    return re.sub(r"\*([^*]+)\*", lambda m: "*draws a card*" if parse_draw(m.group(1), names) else m.group(), text)
+
 UPSIDE_DOWN = r"(?:reversed|upside[- ]down|inverted)"
 SENTENCE_START = re.compile(r"(?:^|[.!?…])[\s\"'“”‘’(]*$")  # what's before a word that starts a sentence
 
@@ -91,7 +97,7 @@ class Card(QWidget):
         self.w, self.h = self.back.width(), self.back.height()
         side = max(self.w, self.h) + 2 * MARGIN  # square: a reversed card turns sideways on its way round
         self.setFixedSize(side, side)
-        self.face, self.reversed = None, False
+        self.face, self.reversed, self.stay = None, False, False
         self.started, self.fading_at = 0.0, None
         self.timer = QTimer(self)
         self.timer.timeout.connect(self._tick)
@@ -101,19 +107,25 @@ class Card(QWidget):
         """The cards she can draw (their items/ file names, lowercase)."""
         return set(self.faces)
 
-    def draw(self, name, reversed_=False):
-        """She draws this card: it pops out beside her and turns over. A card already showing is swapped for it."""
+    def draw(self, name, reversed_=False, stay=False):
+        """She draws this card: it pops out beside her and turns over. A card already showing is swapped for it.
+        stay = true keeps it on screen without fading until release() or dismiss()."""
         if name not in self.faces:
             return
-        self.face, self.reversed = name, reversed_
+        self.face, self.reversed, self.stay = name, reversed_, stay
         self.started, self.fading_at = time.time(), None
         self.follow()
         self.show()
         self.raise_()
         self.timer.start(16)
 
+    def release(self):
+        """Let a staying card fade out on its normal schedule (or right away if it has already been up long enough)."""
+        self.stay = False
+
     def dismiss(self):
         """Fade it out now (she's leaving)."""
+        self.stay = False
         if self.isVisible() and self.fading_at is None:
             self.fading_at = time.time()
 
@@ -135,7 +147,7 @@ class Card(QWidget):
         now = time.time()
         if self.body.state in ("vanishing", "gone"):
             self.dismiss()
-        if self.fading_at is None and now - self.started > POP + FACE_DOWN + FLIP + HOLD:
+        if not self.stay and self.fading_at is None and now - self.started > POP + FACE_DOWN + FLIP + HOLD:
             self.fading_at = now
         if self.fading_at is not None and now - self.fading_at >= FADE:
             self.timer.stop()
