@@ -5121,6 +5121,24 @@ class TallyStoryTest(unittest.TestCase):
         self.assertIn("puts it right back face-down without looking", l5)
         self.assertIn("a warm place where nothing is written yet", l5)
 
+    def test_folder_of_is_cached_and_ask_rolls_back_on_error(self):
+        from unittest import mock
+        from engine import character, llm
+        from mind import pet
+        character._FOLDERS.clear()
+        self.assertEqual(character.folder_of("Tally"), "tally")
+        with mock.patch("tomllib.load", side_effect=AssertionError("folder_of should not re-read TOML mid-stream")):
+            self.assertEqual(character.folder_of("Tally"), "tally")
+            self.assertEqual(character.folder_of("Vesper"), "mira")
+        msgs = [{"role": "system", "content": "hi"}]
+        def boom(*a, **k):
+            yield {"choices": [{"delta": {"content": "[mood: happy] hi"}}]}
+            raise RuntimeError("mid-stream error")
+        with mock.patch.object(llm, "chat_stream", boom):
+            with self.assertRaises(RuntimeError):
+                pet.ask(msgs, "hello?")
+        self.assertEqual(len(msgs), 1, "a mid-stream error must not leave an unanswered user turn in messages")
+
     def test_forced_card_survives_snapshot_while_bubble_types(self):
         """Day 1 ends 'after_it', so snapshot clears forced_card BEFORE the typewriter reaches *draws Coin, upright*."""
         from types import SimpleNamespace

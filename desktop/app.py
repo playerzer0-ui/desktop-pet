@@ -441,6 +441,13 @@ class App:
 
     def on_failed(self, error):
         print(error, file=sys.stderr)
+        try:  # also keep the traceback in her log (stderr is lost when launched without a console)
+            import datetime, os
+            os.makedirs(os.path.dirname(self.character.log_path), exist_ok=True)
+            with open(self.character.log_path, "a", encoding="utf-8") as f:
+                f.write(f"{datetime.datetime.now():%H:%M:%S}  ERROR:\n{error.strip()}\n")
+        except OSError:
+            pass
         if not self.ready:  # she never woke up: say why, and close
             from PySide6.QtWidgets import QMessageBox
             QMessageBox.critical(None, self.character.name, f"{self.character.name} couldn't wake up.\n\n{error.strip()}")

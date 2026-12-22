@@ -117,34 +117,39 @@ def ask(messages, question, on_text=None, keep=1, moods=None, note=None, slot=0,
     request = messages[:-1] + [{"role": "user", "content": f"{question}\n\n{note}"}] if note else messages
 
     banned = {"logit_bias": never_writes(never)} if never else {}
-    chunks = llm.chat_stream(request, slot=slot, max_tokens=max_tokens, **config.SAMPLING, **banned)  # (per model: config.py)
+    try:
+        chunks = llm.chat_stream(request, slot=slot, max_tokens=max_tokens, **config.SAMPLING, **banned)  # (per model: config.py)
 
-    reply = ""
-    shown = 0  # how much of her words on_text has been given
-    mood_told = False
-    timings = {}
-    finish_reason = None
-    for chunk in chunks:
-        timings = chunk.get("timings", timings)  # the last chunk has the server's stats
-        if not chunk.get("choices"):
-            continue
-        finish_reason = chunk["choices"][0].get("finish_reason") or finish_reason
-        text = chunk["choices"][0]["delta"].get("content") or ""
-        if text:
-            reply += text
-            lead = LEADING_TAGS.match(reply).end()
-            if on_mood and not mood_told:
-                told = MOOD_TAG.search(reply[:lead])
-                if told and (moods is None or told.group(1).lower() in moods):
-                    mood_told = True
-                    on_mood(told.group(1).lower())
-            body = reply[lead:]
-            if body.startswith("[") and "]" not in body:
-                continue  # another tag still being written
-            visible = without_you_as_name(body.split("[")[0], final=False)  # hold back a possible tag at the end
-            if on_text and len(visible) > shown:
-                on_text(visible[shown:])
-                shown = len(visible)
+        reply = ""
+        shown = 0  # how much of her words on_text has been given
+        mood_told = False
+        timings = {}
+        finish_reason = None
+        for chunk in chunks:
+            timings = chunk.get("timings", timings)  # the last chunk has the server's stats
+            if not chunk.get("choices"):
+                continue
+            finish_reason = chunk["choices"][0].get("finish_reason") or finish_reason
+            text = chunk["choices"][0]["delta"].get("content") or ""
+            if text:
+                reply += text
+                lead = LEADING_TAGS.match(reply).end()
+                if on_mood and not mood_told:
+                    told = MOOD_TAG.search(reply[:lead])
+                    if told and (moods is None or told.group(1).lower() in moods):
+                        mood_told = True
+                        on_mood(told.group(1).lower())
+                body = reply[lead:]
+                if body.startswith("[") and "]" not in body:
+                    continue  # another tag still being written
+                visible = without_you_as_name(body.split("[")[0], final=False)  # hold back a possible tag at the end
+                if on_text and len(visible) > shown:
+                    on_text(visible[shown:])
+                    shown = len(visible)
+    except Exception:
+        if messages and messages[-1] == {"role": "user", "content": question}:
+            messages.pop()  # never leave an unanswered turn dangling in chat history on error
+        raise
 
     if finish_reason == "length":
         reply = trim_to_sentence(reply)

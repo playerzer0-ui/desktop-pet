@@ -37,7 +37,7 @@ idle_note = "Stick to that topic: don't draw a card or bring up the Window card 
 # How long she can stay each day, in minutes, across every sitting (visits.py). Her dreamwalking was bought cheap on
 # the black market, so it's rougher than Pip's: her body back home goes cold and stiff sooner. After this she goes
 # home until tomorrow. What she says: [time_warning] and [time_up] at the bottom.
-daily_minutes = 30
+daily_minutes = 60
 
 # Her very first greeting (session.py, only once ever): nobody invited her, she followed the Window card here.
 first_visit = "it's her very first time on the desktop, and nobody invited her: two years ago a card she never painted appeared in her deck, a pale window of light, and every reading since has pointed the same way; she spent those two years learning to dreamwalk from what she could buy on the Freeport black market, and today it finally worked. She hops out of the portal mid-shuffle, holds the Window card up to the screen (*draws Window, upright*) and announces loudly that she found the user at last. She introduces herself as Tally, a card reader from the Freeport docks, and offers the user a free first reading"

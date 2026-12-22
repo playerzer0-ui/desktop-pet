@@ -242,13 +242,16 @@ def is_npc(folder):
     """An NPC (character/npc/<folder>/)."""
     return isinstance(folder, str) and os.path.isfile(os.path.join(HERE, "character", "npc", folder, "character.toml"))
 
+_FOLDERS = {}  # character name -> folder ("Vesper" -> "mira"), cached so mid-stream lookups don't re-read disk
+
 def folder_of(name):
     """The folder of the character (or NPC) who goes by this name ("Vesper" -> "mira"), or None."""
+    if name in _FOLDERS:
+        return _FOLDERS[name]
     for folder, where, _ in _everyone():
         with open(os.path.join(where, "character.toml"), "rb") as f:
-            if tomllib.load(f)["name"] == name:
-                return folder
-    return None
+            _FOLDERS[tomllib.load(f)["name"]] = folder
+    return _FOLDERS.get(name)
 
 def _check_step(where, step, moods, folder=None, cards=()):
     """One story step, checked, with its defaults filled in."""
