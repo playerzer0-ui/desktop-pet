@@ -27,7 +27,7 @@ Then delete this README from the copy (it isn't read, but it's clutter), and sea
 | `persona.md` | Who she is and how she talks, in `# Stage N` blocks | her prompt (`pet.py`) |
 | `lore.md` | What she knows about her world, in `# Stage N` blocks | her prompt (`pet.py`) |
 | `events.md` | Her arc table, her moods, and dated world events | `events.py` |
-| `sprites/<mood>.png` | One picture per mood | `desktop/body.py` |
+| `sprites/default/<mood>.png` | One picture per mood (plus optional outfit folders like `sprites/pajama/` and optional idle PNGs) | `desktop/body.py` |
 
 ### Stage blocks (`persona.md`, `lore.md`)
 
@@ -92,7 +92,7 @@ Check `world_bible.md` so her events and lore agree with everyone else's.
 1. `moods = [...]` in `character.toml`
 2. the `- mood: meaning` list in `persona.md` (between `[mood: X]` and "The user never sees these tags")
 3. the `## Moods` line in `events.md` (and every event's "Not ready if mood is" / "Mood after")
-4. one `sprites/<mood>.png` each
+4. one `sprites/default/<mood>.png` each (and one per regular mood in any extra outfit folder under `sprites/`)
 5. `MOOD_MOVES` in `desktop/moves.py` (shared by everyone: only a brand-new mood needs adding there)
 
 A mood only a story step uses (like Vesper's `injured`) goes in `story_moods` instead of `moods`: it needs a sprite

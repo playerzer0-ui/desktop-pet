@@ -15,9 +15,27 @@ about = "CHANGE: a ... who ..."      # a few words for her diary prompt (memory.
 # These nine already have a move and emote each (desktop/moves.py MOOD_MOVES); a new mood needs one added there.
 moods = ["happy", "neutral", "sad", "worried", "scared", "angry", "regretful", "nostalgic", "bored"]
 
-# Optional: moods only a story step puts her in (a sprite each, and a MOOD_MOVES entry, but the model never picks
-# them), like Vesper's "injured".
+# Optional: moods only a story step puts her in (a sprite each in sprites/default/, and a MOOD_MOVES entry,
+# but the model never picks them), like Vesper's "injured".
 # story_moods = ["injured"]
+
+# Optional: idle animations (one static PNG animated procedurally by moves.py). Put <sprite>.png inside
+# sprites/default/ (and/or any outfit folder). Missing PNGs are simply skipped.
+# [[idle_animations]]
+# sprite = "idle1"               # looks for sprites/<outfit>/idle1.png
+# move = "sleep"                 # moves.IDLE_ANIMATIONS (still, sleep, sway, bob, fidget, shiver, stretch, hum, float) or PRESETS
+# emote = "zzz"                  # optional: heart, exclaim, question, note, zzz, sparkle, sweat, anger, dizzy
+# duration = [6, 12]             # optional: seconds (number or [min, max])
+# moods = ["neutral", "bored"]   # optional: only play in these moods (omit for any mood)
+# weight = 1                     # optional: relative chance
+
+# Optional: day outfits by day of the week (unlisted days use "default").
+# A dated event's '- Outfit:' line in events.md overrides the day outfit on that date.
+# [outfit_days]
+# monday = "default"
+# tuesday-thursday = "pajama"
+# friday = "swimsuit"
+# saturday-sunday = "martyr"
 
 # Optional: text the model can't write in her replies at all, for a habit the persona can't talk it out of (Gemma
 # trails off with "…" everywhere, which made loud Tally sound shy). Written exactly: "…" and " …" (with a space) are

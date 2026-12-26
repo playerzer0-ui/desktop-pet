@@ -14,6 +14,7 @@ from mind import events
 from engine.config import HERE, LOG_DIR, SAVES_DIR
 
 DEFAULT = "pip"  # who opens when no character is named
+DEFAULT_OUTFIT = "default"  # sprites/<outfit>/
 PORTAL = os.path.join(HERE, "character", "portal.png")  # shared by everyone
 
 def _roots():
@@ -94,6 +95,8 @@ class Character:
         if self.left_behind is not None and not isinstance(self.left_behind, str):
             raise ValueError("left_behind must be text (how her goodbye goes when the one she came with left first)")
         self.sprites = os.path.join(self.dir, "sprites")
+        self.idle_animations = _idle_animations(c.get("idle_animations", []), self.moods | self.story_moods)
+        self.outfit_days = _outfit_days(c.get("outfit_days", {}))
         self.items = os.path.join(self.dir, "items")  # optional: cards she draws (desktop/card.py)
         self.portal = PORTAL
         # (an NPC's save only lasts a sitting: Session starts it fresh every time)
@@ -124,6 +127,21 @@ class Character:
         for key, word in self.pronouns.items():
             text = text.replace("{" + key + "}", word).replace("{" + key.capitalize() + "}", word.capitalize())
         return text.replace("{name}", self.name)
+
+    def outfit_dir(self, outfit=DEFAULT_OUTFIT):
+        """The folder for one outfit's sprites (character/<folder>/sprites/<outfit>/)."""
+        return os.path.join(self.sprites, outfit or DEFAULT_OUTFIT)
+
+    def outfits(self):
+        """Every outfit subfolder inside sprites/ (sorted, default first if present)."""
+        if not os.path.isdir(self.sprites):
+            return []
+        found = [name for name in sorted(os.listdir(self.sprites))
+                 if os.path.isdir(os.path.join(self.sprites, name)) and not name.startswith((".", "__"))]
+        if DEFAULT_OUTFIT in found:
+            found.remove(DEFAULT_OUTFIT)
+            found.insert(0, DEFAULT_OUTFIT)
+        return found
 
 RETIRES = re.compile(r"\[until stage ([1-5])\]\s*")
 
@@ -196,6 +214,96 @@ def _by_stage(toml, key, required):
     if required and 1 not in table:
         raise ValueError(f"[{key}] needs a line for stage 1 (they have a daily_minutes limit)")
     return table
+
+def _idle_animations(entries, moods):
+    """[[idle_animations]] in character.toml, checked and normalized."""
+    if not isinstance(entries, list):
+        raise ValueError("idle_animations must be a list of [[idle_animations]] tables")
+    found = []
+    for i, raw in enumerate(entries, 1):
+        where = f"[[idle_animations]] {i}"
+        if not isinstance(raw, dict):
+            raise ValueError(f"{where} must be a table")
+        sprite = raw.get("sprite")
+        if not isinstance(sprite, str) or not sprite.strip():
+            raise ValueError(f"{where} is missing: sprite (the PNG name, like \"idle1\")")
+        sprite = sprite.strip()
+        if sprite in moods:
+            raise ValueError(f"{where}: sprite {sprite!r} is already one of the character's moods")
+        move = raw.get("move", "still")
+        if not isinstance(move, str) or not move.strip():
+            raise ValueError(f"{where}: move must be text (an animation name in moves.py)")
+        emote = raw.get("emote")
+        if emote is not None and (not isinstance(emote, str) or not emote.strip()):
+            raise ValueError(f"{where}: emote must be text (an emote name) or left out")
+        dur = raw.get("duration", [6.0, 12.0])
+        if isinstance(dur, (int, float)) and not isinstance(dur, bool) and dur > 0:
+            duration = (float(dur), float(dur))
+        elif (isinstance(dur, list) and len(dur) == 2
+              and all(isinstance(x, (int, float)) and not isinstance(x, bool) and x > 0 for x in dur)
+              and dur[0] <= dur[1]):
+            duration = (float(dur[0]), float(dur[1]))
+        else:
+            raise ValueError(f"{where}: duration must be a positive number or [min, max] seconds")
+        allowed_moods = raw.get("moods")
+        if allowed_moods is not None:
+            if not isinstance(allowed_moods, list) or not all(isinstance(m, str) for m in allowed_moods):
+                raise ValueError(f"{where}: moods must be a list of mood names")
+            bad = [m for m in allowed_moods if m not in moods]
+            if bad:
+                raise ValueError(f"{where}: moods has {', '.join(bad)}, which aren't in this character's moods")
+            allowed_moods = set(allowed_moods)
+        weight = raw.get("weight", 1.0)
+        if not isinstance(weight, (int, float)) or isinstance(weight, bool) or weight <= 0:
+            raise ValueError(f"{where}: weight must be a number above 0")
+        found.append({
+            "sprite": sprite,
+            "move": move.strip(),
+            "emote": emote.strip() if emote else None,
+            "duration": duration,
+            "moods": allowed_moods,
+            "weight": float(weight),
+        })
+    return found
+
+_WEEKDAYS = {
+    "mon": 0, "monday": 0, "tue": 1, "tues": 1, "tuesday": 1, "wed": 2, "wednesday": 2,
+    "thu": 3, "thur": 3, "thurs": 3, "thursday": 3, "fri": 4, "friday": 4,
+    "sat": 5, "saturday": 5, "sun": 6, "sunday": 6,
+}
+
+def _parse_weekdays(key):
+    """'monday' -> [0], 'tuesday-thursday' -> [1, 2, 3], 'weekday' -> [0..4], 'weekend' -> [5, 6]."""
+    k = key.strip().lower()
+    if k in ("weekday", "weekdays"):
+        return [0, 1, 2, 3, 4]
+    if k in ("weekend", "weekends"):
+        return [5, 6]
+    if k in _WEEKDAYS:
+        return [_WEEKDAYS[k]]
+    if "-" in k:
+        left, right = (part.strip() for part in k.split("-", 1))
+        if left in _WEEKDAYS and right in _WEEKDAYS:
+            start, end = _WEEKDAYS[left], _WEEKDAYS[right]
+            days = [start]
+            while days[-1] != end:
+                days.append((days[-1] + 1) % 7)
+            return days
+    raise ValueError(f"[outfit_days]: unknown day or range {key!r} (use monday..sunday, tue-thu, weekday, weekend)")
+
+def _outfit_days(table):
+    """[outfit_days] in character.toml -> {weekday (0=Mon..6=Sun): outfit}."""
+    if not isinstance(table, dict):
+        raise ValueError("[outfit_days] must be a table, like monday = \"default\"")
+    by_day = {}
+    for key, value in table.items():
+        days = _parse_weekdays(key)
+        if not isinstance(value, str) or not value.strip():
+            raise ValueError(f"[outfit_days].{key}: must be an outfit name (text)")
+        name = value.strip()
+        for d in days:
+            by_day[d] = name
+    return by_day
 
 CARD = re.compile(r"([A-Za-z]+)(?:, (upright|reversed))?")  # a step's force_card = "Sky" or "Sky, reversed"
 

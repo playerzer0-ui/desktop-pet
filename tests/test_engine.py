@@ -4298,7 +4298,7 @@ class TemplateTest(unittest.TestCase):
                 new = Character("FOLDER")
         finally:
             shutil.rmtree(game, ignore_errors=True)
-        self.assertEqual([p for p in problems if not p.startswith("NAME: character/FOLDER/sprites/ is missing")], [])
+        self.assertEqual([p for p in problems if not p.startswith("NAME: character/FOLDER/sprites/default/ is missing")], [])
         self.assertEqual(new.name, "NAME")
         self.assertEqual(sorted(new.major_quests), [1, 2, 3, 4])
         self.assertEqual(len(new.major_quests[3]["steps"]), 3)
@@ -5166,6 +5166,212 @@ class TallyStoryTest(unittest.TestCase):
         self.assertEqual(draws, [("sky", False, False)], "flips Sky once, never Coin afterwards")
         A.App.mention(pet, "Pure Ledger energy!")
         self.assertEqual(draws, [("sky", False, False)], "card_shown blocks a second draw from Ledger")
+
+
+class OutfitsAndIdleAnimationsTest(unittest.TestCase):
+    """Outfits live in sprites/<outfit>/ (default/ plus named folders like pajama/ or martyr/) and are equipped
+    on dated events via '- Outfit: <name>' in events.md. Idle animations are optional single PNGs inside any outfit
+    folder, animated procedurally via [[idle_animations]] in character.toml."""
+
+    def _make_png(self, path, color="#4488cc"):
+        from PySide6.QtGui import QColor, QImage
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        img = QImage(64, 64, QImage.Format_ARGB32)
+        img.fill(QColor(color))
+        img.save(path)
+
+    def test_event_outfit_parsing_and_launch(self):
+        from mind import events
+        from progress import launch
+        text = (
+            "## Pajama Night\n"
+            "WHEN\n"
+            "- Date: December 26 (yearly)\n"
+            "- Outfit: pajama\n"
+            "CONTENT\n"
+            "- Mood after: happy\n"
+            "- Reaction by stage:\n"
+            "  - Stage 1: yawns / comfy night\n"
+        )
+        parsed = events.parse(text)
+        self.assertEqual(parsed[0]["outfit"], "pajama")
+        self.assertEqual(events.outfit_on(parsed, datetime.date(2026, 12, 26)), "pajama")
+        self.assertIsNone(events.outfit_on(parsed, datetime.date(2026, 12, 27)))
+
+        tmp = tempfile.mkdtemp(prefix="pet-outfit-")
+        try:
+            stub = type("C", (), {
+                "events": parsed,
+                "outfit_dir": lambda self, name="default": os.path.join(tmp, name),
+            })()
+            # outfit folder doesn't exist yet -> falls back to default
+            self.assertEqual(launch.outfit_today(stub, datetime.date(2026, 12, 26)), "default")
+            os.makedirs(os.path.join(tmp, "pajama"))
+            self.assertEqual(launch.outfit_today(stub, datetime.date(2026, 12, 26)), "pajama")
+            self.assertEqual(launch.outfit_today(stub, datetime.date(2026, 12, 27)), "default")
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    def test_body_outfits_fallback_and_optional_idle_animations(self):
+        from PySide6.QtWidgets import QApplication
+        QApplication.instance() or QApplication([])
+        from desktop.body import Body
+        from desktop import moves
+        tmp = tempfile.mkdtemp(prefix="pet-body-outfit-")
+        try:
+            for m in ("neutral", "happy", "injured"):
+                self._make_png(os.path.join(tmp, "default", f"{m}.png"), "#112233")
+            self._make_png(os.path.join(tmp, "default", "idle1.png"), "#223344")
+            for m in ("neutral", "happy"):  # alt outfit omits story mood 'injured' and omits 'idle1'
+                self._make_png(os.path.join(tmp, "pajama", f"{m}.png"), "#aa55cc")
+            self._make_png(os.path.join(tmp, "pajama", "idle2.png"), "#bb66dd")
+
+            anims = [
+                {"sprite": "idle1", "move": "sleep", "emote": "zzz", "duration": (5.0, 5.0),
+                 "moods": {"neutral"}, "weight": 1.0},
+                {"sprite": "idle2", "move": "bob", "emote": "note", "duration": (5.0, 5.0),
+                 "moods": None, "weight": 1.0},
+                {"sprite": "idle3", "move": "sway", "emote": None, "duration": (5.0, 5.0),
+                 "moods": None, "weight": 1.0},  # missing PNG everywhere: completely fine
+            ]
+            body = Body(tmp, outfit="pajama", idle_animations=anims)
+            self.assertEqual(body.outfit, "pajama")
+            self.assertIn("injured", body.sprites, "story moods fall back to default/")
+            self.assertEqual(set(body.idle_sprites), {"idle2"}, "only idle PNGs in active outfit are loaded")
+            self.assertTrue(body.start_idle_anim(now=100.0))
+            self.assertEqual(body.idle_anim["sprite"], "idle2")
+            self.assertEqual(body.emote_name, "note")
+            # procedural shape runs cleanly for both IDLE_ANIMATIONS and PRESETS
+            self.assertEqual(len(moves.idle_anim_shape("sleep", 1.2)), 5)
+            self.assertEqual(len(moves.idle_anim_shape("hop", 0.3)), 5)
+            # interrupts cleanly on hold or mood change
+            body.hold(True)
+            self.assertIsNone(body.idle_anim)
+            body.hold(False)
+            self.assertTrue(body.start_idle_anim(now=110.0))
+            body.set_mood("happy")
+            self.assertIsNone(body.idle_anim)
+
+            # switching to default outfit loads idle1, not idle2
+            body.set_outfit("default")
+            self.assertEqual(set(body.idle_sprites), {"idle1"})
+            body.set_mood("happy")  # idle1 only allows neutral -> not eligible
+            self.assertFalse(body.start_idle_anim(now=120.0))
+            body.set_mood("neutral")
+            self.assertTrue(body.start_idle_anim(now=120.0))
+            self.assertEqual(body.idle_anim["sprite"], "idle1")
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    def test_check_validates_outfits_and_idle_animations(self):
+        from desktop import check
+        tmp = tempfile.mkdtemp(prefix="pet-check-outfit-")
+        try:
+            moods = {"neutral", "happy"}
+            story_moods = {"injured"}
+            for m in moods | story_moods:
+                self._make_png(os.path.join(tmp, "default", f"{m}.png"))
+            for m in moods:  # alt outfit has regular moods only (no injured, no idle PNGs)
+                self._make_png(os.path.join(tmp, "pajama", f"{m}.png"))
+            self._make_png(os.path.join(tmp, "default", "idle1.png"))
+
+            def make_char(anims=(), evs=()):
+                return type("C", (), {
+                    "folder": "test", "npc": False, "moods": moods, "story_moods": story_moods,
+                    "sprites": tmp, "idle_animations": list(anims), "events": list(evs),
+                    "outfit_dir": lambda self, name="default": os.path.join(tmp, name),
+                    "outfits": lambda self: sorted(d for d in os.listdir(tmp) if os.path.isdir(os.path.join(tmp, d))),
+                    "text": lambda self, name: (
+                        "[mood: X]\n- neutral: calm\n- happy: glad\nThe user never sees these tags"
+                        if name == "persona.md" else "## Moods\nneutral, happy\n"
+                    ),
+                })()
+
+            # valid: idle1 present in default, idle2 missing everywhere (optional!), pajama has regular moods
+            anims = [
+                {"sprite": "idle1", "move": "sleep", "emote": "zzz", "duration": (6.0, 12.0), "moods": None, "weight": 1.0},
+                {"sprite": "idle2", "move": "hop", "emote": None, "duration": (6.0, 12.0), "moods": None, "weight": 1.0},
+            ]
+            evs = [{"name": "Pajama Night", "not_ready_moods": set(), "mood_after": "happy", "outfit": "pajama"}]
+            self.assertEqual(check.mood_problems(make_char(anims, evs)), [])
+
+            # bad event outfit, bad move, bad emote are caught
+            bad_anims = [{"sprite": "idle1", "move": "backflip", "emote": "unicorn",
+                          "duration": (6.0, 12.0), "moods": None, "weight": 1.0}]
+            bad_evs = [{"name": "Missing", "not_ready_moods": set(), "mood_after": "happy", "outfit": "martyr"}]
+            problems = check.mood_problems(make_char(bad_anims, bad_evs))
+            self.assertTrue(any("backflip" in p for p in problems), problems)
+            self.assertTrue(any("unicorn" in p for p in problems), problems)
+            self.assertTrue(any("martyr" in p for p in problems), problems)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    def test_day_outfits_and_event_override(self):
+        from engine.character import _outfit_days, Character
+        from progress import launch
+        from desktop import check
+
+        days = _outfit_days({
+            "monday": "default",
+            "tuesday-thursday": "pajama",
+            "friday": "swimsuit",
+            "saturday-sunday": "martyr",
+        })
+        self.assertEqual(days, {
+            0: "default", 1: "pajama", 2: "pajama", 3: "pajama",
+            4: "swimsuit", 5: "martyr", 6: "martyr",
+        })
+        with self.assertRaises(ValueError):
+            _outfit_days({"funday": "pajama"})
+        with self.assertRaises(ValueError):
+            _outfit_days({"monday": ["pajama", "swimsuit"]})
+
+        tmp = tempfile.mkdtemp(prefix="pet-day-outfit-")
+        try:
+            for folder in ("default", "pajama", "swimsuit", "martyr", "festival"):
+                os.makedirs(os.path.join(tmp, folder))
+            evs = [{"month": 12, "day": 25, "year": None, "outfit": "festival",
+                    "name": "Winter Feast", "not_ready_moods": set(), "mood_after": "neutral"}]
+            stub = type("C", (), {
+                "folder": "pip", "npc": False, "moods": {"neutral"}, "story_moods": set(),
+                "sprites": tmp, "idle_animations": [], "events": evs,
+                "outfit_days": days,
+                "outfit_dir": lambda self, name="default": os.path.join(tmp, name),
+                "outfits": Character.outfits,
+            })()
+
+            # 2026-12-21..27 is Mon..Sun
+            self.assertEqual(launch.outfit_today(stub, datetime.date(2026, 12, 21)), "default")   # Monday
+            for d in (22, 23, 24):                                                                 # Tue-Thu
+                self.assertEqual(launch.outfit_today(stub, datetime.date(2026, 12, d)), "pajama")
+            self.assertEqual(launch.outfit_today(stub, datetime.date(2026, 12, 25)), "festival")  # Friday event overrides swimsuit
+            self.assertEqual(launch.outfit_today(stub, datetime.date(2026, 12, 18)), "swimsuit")  # ordinary Friday
+            self.assertEqual(launch.outfit_today(stub, datetime.date(2026, 12, 26)), "martyr")    # Saturday
+            self.assertEqual(launch.outfit_today(stub, datetime.date(2026, 12, 27)), "martyr")    # Sunday
+
+            # unlisted day falls back to default (no random rotation)
+            stub.outfit_days = {0: "pajama"}
+            self.assertEqual(launch.outfit_today(stub, datetime.date(2026, 12, 22)), "default")
+
+            # if event outfit folder is missing, falls back to day outfit
+            shutil.rmtree(os.path.join(tmp, "festival"))
+            stub.outfit_days = days
+            self.assertEqual(launch.outfit_today(stub, datetime.date(2026, 12, 25)), "swimsuit")
+
+            # check.py validates [outfit_days] folders exist
+            os.makedirs(os.path.join(tmp, "festival"))
+            for folder in ("default", "pajama", "swimsuit", "martyr", "festival"):
+                self._make_png(os.path.join(tmp, folder, "neutral.png"))
+            stub.text = lambda name: (
+                "[mood: X]\n- neutral: calm\nThe user never sees these tags"
+                if name == "persona.md" else "## Moods\nneutral\n"
+            )
+            self.assertEqual(check.mood_problems(stub), [])
+            stub.outfit_days = {0: "nonexistent"}
+            problems = check.mood_problems(stub)
+            self.assertTrue(any("nonexistent" in p for p in problems), problems)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
 
 
 if __name__ == "__main__":

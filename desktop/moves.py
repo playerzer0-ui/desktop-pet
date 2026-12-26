@@ -159,3 +159,58 @@ def idle_shape(mood, t):
         return sx, sy, 2 * math.sin(2 * math.pi * t / 3.5), 0, 0
     sx, sy = breathe(2.6, 0.015)  # neutral
     return sx, sy, 0, 0, 0
+
+# --- procedural motions for [[idle_animations]] (one static PNG animated by code) ---
+
+def _idle_still(t):
+    b = math.sin(2 * math.pi * t / 2.8)
+    return 1 - 0.014 * b, 1 + 0.014 * b, 0, 0, 0
+
+def _idle_sleep(t):       # slow, deep, droopy breathing
+    b = math.sin(2 * math.pi * t / 4.2)
+    return (1 - 0.022 * b) * 1.02, (1 + 0.022 * b) * 0.96, 0, 0, 0
+
+def _idle_sway(t):        # gentle side-to-side rocking
+    b = math.sin(2 * math.pi * t / 3.0)
+    return 1 - 0.015 * b, 1 + 0.015 * b, 4 * math.sin(2 * math.pi * t / 2.6), 0, 0
+
+def _idle_bob(t):         # cheerful soft bounce
+    q = (t / 1.1) % 1
+    b = math.sin(math.pi * q)
+    return 1 - 0.03 * b, 1 + 0.03 * b, 0, 0, -5 * b
+
+def _idle_fidget(t):      # curious little tilts and shifts
+    b = math.sin(2 * math.pi * t / 2.2)
+    return 1 - 0.015 * b, 1 + 0.015 * b, 5 * math.sin(2 * math.pi * t / 2.4), 2 * math.sin(2 * math.pi * t / 3.7), 0
+
+def _idle_shiver(t):      # soft nervous trembling
+    b = math.sin(2 * math.pi * t / 1.2)
+    return 1 - 0.015 * b, 1 + 0.015 * b, 0, 1.8 * math.sin(45 * t), 0
+
+def _idle_stretch(t):     # slow periodic stretch and settle
+    return stretch((t / 3.2) % 1)
+
+def _idle_hum(t):         # musical rocking + tiny bounce
+    rot = 4.5 * math.sin(2 * math.pi * t / 1.8)
+    dy = -3 * abs(math.sin(math.pi * t / 0.9))
+    b = math.sin(2 * math.pi * t / 1.8)
+    return 1 - 0.02 * b, 1 + 0.02 * b, rot, 0, dy
+
+def _idle_float(t):       # gentle hovering up and down
+    b = math.sin(2 * math.pi * t / 2.6)
+    return 1 - 0.015 * b, 1 + 0.015 * b, 2 * math.sin(2 * math.pi * t / 3.4), 0, -6 - 4 * b
+
+IDLE_ANIMATIONS = {
+    "still": _idle_still, "sleep": _idle_sleep, "sway": _idle_sway, "bob": _idle_bob,
+    "fidget": _idle_fidget, "shiver": _idle_shiver, "stretch": _idle_stretch,
+    "hum": _idle_hum, "float": _idle_float,
+}
+
+def idle_anim_shape(name, elapsed):
+    """(sx, sy, rot, dx, dy) for a looping idle animation at `elapsed` seconds. Accepts IDLE_ANIMATIONS or PRESETS."""
+    if name in IDLE_ANIMATIONS:
+        return IDLE_ANIMATIONS[name](elapsed)
+    if name in PRESETS:
+        seconds, shape = PRESETS[name]
+        return shape((elapsed / seconds) % 1)
+    return _idle_still(elapsed)

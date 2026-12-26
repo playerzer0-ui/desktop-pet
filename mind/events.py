@@ -39,11 +39,19 @@ def parse(text):
             "reactions": reactions,
             "tone": fields.get("tone note", ""),
             "hint": fields.get("hint while waiting", ""),
+            "outfit": fields.get("outfit", "").strip() or None,
         })
     return found
 
 def on(events, date):
     return [e for e in events if (e["month"], e["day"]) == (date.month, date.day) and e["year"] in (None, date.year)]
+
+def outfit_on(events, date=None):
+    """The outfit subfolder set by an event on this date (e.g. 'martyr', 'pajama'), or None for default."""
+    for e in on(events, date or datetime.date.today()):
+        if e.get("outfit"):
+            return e["outfit"]
+    return None
 
 def due(date, save, character):
     """The event to tell today, or its hint if she isn't ready, or None. Skips what was told today."""

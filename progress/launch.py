@@ -1,7 +1,9 @@
 """At launch, before any model starts: who comes out today, whether they come out at all, and in what mood."""
 from dataclasses import dataclass, field
-from engine.character import Character
+import datetime, os
+from engine.character import Character, DEFAULT_OUTFIT
 from engine.save import load_save
+from mind import events
 from progress import roster, story, visits
 
 @dataclass
@@ -59,3 +61,18 @@ def story_mood(character, present):
         save.setdefault(key, empty)
     story.catch_up(save, character)
     return story.mood_today(save, character, present)
+
+def outfit_today(character, today=None):
+    """The outfit subfolder she wears today:
+    1. A dated event's '- Outfit:' line (events.md), if present
+    2. Her day-of-week outfit ([outfit_days] in character.toml), if set and present
+    3. 'default'
+    """
+    day = today or datetime.date.today()
+    outfit = events.outfit_on(character.events, day)
+    if outfit and os.path.isdir(character.outfit_dir(outfit)):
+        return outfit
+    scheduled = getattr(character, "outfit_days", {}).get(day.weekday())
+    if scheduled and os.path.isdir(character.outfit_dir(scheduled)):
+        return scheduled
+    return DEFAULT_OUTFIT

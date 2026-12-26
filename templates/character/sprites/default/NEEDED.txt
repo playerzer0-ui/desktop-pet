@@ -1,0 +1,18 @@
+One PNG per mood in character.toml's moods (and story_moods), inside sprites/default/, named after the mood,
+transparent background, the same size as Pip's and Vesper's (character/pip/sprites/default/, character/mira/sprites/default/):
+
+happy.png
+neutral.png
+sad.png
+worried.png
+scared.png
+angry.png
+regretful.png
+nostalgic.png
+bored.png
+
+Optional outfits go in sibling folders beside default/ (e.g. sprites/pajama/, sprites/martyr/), with one PNG per
+regular mood (story_moods fall back to default/). Optional idle animation PNGs (e.g. idle1.png, idle2.png, configured
+via [[idle_animations]] in character.toml) can live right alongside the mood PNGs in any outfit folder.
+
+Delete this file once they're in.

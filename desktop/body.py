@@ -18,6 +18,8 @@ STEP = 0.34                  # seconds per hop
 HOP = 10                     # how high each hop goes, in pixels
 SQUASH = 0.11                # how much a hop squashes / stretches her
 IDLE_SECONDS = (4, 12)       # how long she stands around before wandering again
+IDLE_ANIM_CHANCE = 0.45      # chance to play an idle animation instead of wandering (when she has any)
+IDLE_EMOTE_EVERY = 2.6       # seconds between repeated emotes during an idle animation
 GRAVITY = 2600               # pixels per second², when she's dropped
 
 PORTAL_OPEN = 0.5            # seconds for the portal to swirl open when the app starts
@@ -87,13 +89,19 @@ class Body(QWidget):
     vanished = Signal()              # vanish() has finished: she's gone
     met = Signal()                   # meet() has finished: she's at the spot, facing the way she was asked
 
-    def __init__(self, sprites, portal=None):
-        """sprites = her <mood>.png folder. portal = shown instead of her until arrive() (None: here at once)."""
+    def __init__(self, sprites, portal=None, outfit="default", idle_animations=()):
+        """sprites = her sprites/ folder (with default/ and optional outfit subfolders, or flat <mood>.pngs).
+        portal = shown instead of her until arrive() (None: here at once)."""
         super().__init__(None, Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Tool)
         self.setAttribute(Qt.WA_TranslucentBackground)
         self.setFixedSize(W, H)
+        self.sprite_root = sprites
+        self.idle_animations = list(idle_animations)
+        self.outfit = outfit or "default"
         self.sprite_dir = sprites
-        self.sprites = {name[:-4]: self._load(name) for name in os.listdir(sprites) if name.endswith(".png")}
+        self.sprites = {}
+        self.idle_sprites = {}
+        self._load_outfit(self.outfit)
         self.mood = "neutral"
         self.held = False            # True while she's talking or you're typing: no wandering
 
@@ -113,6 +121,8 @@ class Body(QWidget):
         self.pulse_size = 0.0
         self.drag_from = None
         self.move_name, self.move_at = None, 0.0    # the one-off move playing (see moves.PRESETS)
+        self.idle_anim, self.idle_anim_at = None, 0.0  # the idle animation playing (see [[idle_animations]])
+        self.idle_anim_until, self.idle_anim_emote_at = 0.0, 0.0
         self.emote_name, self.emote_at = None, 0.0  # the emote icon showing
         self.thinking = False                       # shows a "…" thought icon while the model writes
         self.portal = self._load(portal) if portal and os.path.exists(portal) else None
@@ -130,8 +140,71 @@ class Body(QWidget):
 
     # --- things the app calls ---
 
+    def _load_outfit(self, outfit):
+        """Load sprites for `outfit` from sprites/<outfit>/ (falling back to default/ for missing moods, e.g.
+        story_moods). Idle sprites are only loaded if present in the active outfit (optional)."""
+        default_dir = os.path.join(self.sprite_root, "default")
+        idle_names = {a["sprite"] for a in self.idle_animations}
+        if os.path.isdir(default_dir):
+            wanted = os.path.join(self.sprite_root, outfit or "default")
+            active_dir = wanted if os.path.isdir(wanted) else default_dir
+            self.outfit = os.path.basename(active_dir)
+            self.sprite_dir = active_dir
+            default_pngs = self._load_dir(default_dir)
+            active_pngs = default_pngs if active_dir == default_dir else self._load_dir(active_dir)
+            self.sprites = {k: v for k, v in default_pngs.items() if k not in idle_names}
+            self.sprites.update({k: v for k, v in active_pngs.items() if k not in idle_names})
+            self.idle_sprites = {k: active_pngs[k] for k in idle_names if k in active_pngs}
+        else:
+            self.outfit = "default"
+            self.sprite_dir = self.sprite_root
+            all_pngs = self._load_dir(self.sprite_root)
+            self.sprites = {k: v for k, v in all_pngs.items() if k not in idle_names}
+            self.idle_sprites = {k: all_pngs[k] for k in idle_names if k in all_pngs}
+
+    def _load_dir(self, folder):
+        return {name[:-4]: self._load(os.path.join(folder, name))
+                for name in os.listdir(folder) if name.endswith(".png")}
+
+    def set_outfit(self, outfit):
+        """Switch to another outfit subfolder (or 'default')."""
+        self._load_outfit(outfit)
+        if self.idle_anim and self.idle_anim["sprite"] not in self.idle_sprites:
+            self.stop_idle_anim()
+        self.update()
+
+    def _eligible_idle_anims(self):
+        return [a for a in self.idle_animations
+                if a["sprite"] in self.idle_sprites and (a["moods"] is None or self.mood in a["moods"])]
+
+    def start_idle_anim(self, anim=None, now=None):
+        """Begin a procedural idle animation (one PNG + motion from moves.py). Returns True if started."""
+        now = time.time() if now is None else now
+        if anim is None:
+            eligible = self._eligible_idle_anims()
+            if not eligible:
+                return False
+            anim = random.choices(eligible, weights=[a["weight"] for a in eligible], k=1)[0]
+        elif anim["sprite"] not in self.idle_sprites:
+            return False
+        self.idle_anim = anim
+        self.idle_anim_at = now
+        self.idle_anim_until = now + random.uniform(*anim["duration"])
+        self.idle_anim_emote_at = now
+        if anim.get("emote") and not self.thinking:
+            self.emote(anim["emote"])
+        self.update()
+        return True
+
+    def stop_idle_anim(self):
+        if self.idle_anim is not None:
+            self.idle_anim = None
+            self.update()
+
     def set_mood(self, mood):
         if mood in self.sprites:
+            if mood != self.mood:
+                self.stop_idle_anim()
             self.mood = mood
             self.update()
 
@@ -142,6 +215,7 @@ class Body(QWidget):
     def play(self, name):
         """Play one of moves.PRESETS (hop, bow, shiver, bonk...)."""
         if name in moves.PRESETS:
+            self.stop_idle_anim()
             self.move_name, self.move_at = name, time.time()
 
     def emote(self, name):
@@ -194,15 +268,18 @@ class Body(QWidget):
                 drift = (random.uniform(-18, 18), -random.uniform(35, 80), random.uniform(0, 6.28))
                 self.motes.append((x - SIZE / 2, y - SIZE, color, delay, drift))
         self.state, self.vanish_at, self.emote_name, self.thinking = "vanishing", time.time(), None, False
-        self.mode, self.move_name = "idle", None
+        self.mode, self.move_name, self.idle_anim = "idle", None, None
 
     def hold(self, held):
         self.held = held
+        if held:
+            self.stop_idle_anim()
         if held and self.mode == "walk" and self.meet_face is None:
             self.target = self.foot_x  # finish this hop, then stand still (unless she's on her way to meet someone)
 
     def meet(self, x, face):
         """Walk to x and face `face` (1 = right, -1 = left) to chat. She stays until part(); `met` fires on arrival."""
+        self.stop_idle_anim()
         left, right = self._screen().left() + SIZE / 2, self._screen().right() - SIZE / 2
         self.target, self.meet_face, self.staying = max(left, min(right, x)), face, True
         if self.mode in ("idle", "walk"):
@@ -233,13 +310,24 @@ class Body(QWidget):
             self.vanished.emit()
         if self.state != "here":
             pass  # no wandering in the portal, nor once she's leaving
+        elif self.mode == "idle" and self.idle_anim is not None:
+            if self.held or self.staying or self.meet_face is not None or now >= self.idle_anim_until:
+                self.stop_idle_anim()
+                self.idle_until = now + random.uniform(*IDLE_SECONDS)
+            elif (self.idle_anim.get("emote") and not self.thinking
+                  and now - self.idle_anim_emote_at >= IDLE_EMOTE_EVERY):
+                self.emote(self.idle_anim["emote"])
+                self.idle_anim_emote_at = now
         elif self.mode == "idle" and self.meet_face is not None:  # on her way to meet someone (after a drag, too)
             self.facing = 1 if self.target >= self.foot_x else -1
             self.mode, self.phase = "walk", 0.0
         elif self.mode == "idle" and not self.held and not self.staying and now > self.idle_until:
-            self.target = self._wander_target()
-            self.facing = 1 if self.target > self.foot_x else -1
-            self.mode, self.phase = "walk", 0.0
+            if self._eligible_idle_anims() and random.random() < IDLE_ANIM_CHANCE:
+                self.start_idle_anim(now=now)
+            else:
+                self.target = self._wander_target()
+                self.facing = 1 if self.target > self.foot_x else -1
+                self.mode, self.phase = "walk", 0.0
 
         elif self.mode == "walk":
             self.phase += dt / STEP
@@ -295,6 +383,8 @@ class Body(QWidget):
             sx, sy = 0.92, 1.1                          # dangling a little when held
         elif self.mode == "fall":
             sx, sy = 0.9, 1.12
+        elif self.idle_anim is not None:
+            sx, sy, rot, dx, dy = moves.idle_anim_shape(self.idle_anim["move"], time.time() - self.idle_anim_at)
         else:
             sx, sy, rot, dx, dy = moves.idle_shape(self.mood, time.time())
 
@@ -336,7 +426,8 @@ class Body(QWidget):
         painter.translate(W / 2 + dx, FEET + dy)                      # her feet are the anchor point
         painter.rotate(rot)
         painter.scale(sx * (-1 if self._flipped() else 1), sy)
-        sprite = self.sprites.get(self.mood) or self.sprites["neutral"]
+        sprite = (self.idle_sprites.get(self.idle_anim["sprite"]) if self.idle_anim else None) \
+            or self.sprites.get(self.mood) or self.sprites["neutral"]
         painter.drawPixmap(QPointF(-SIZE / 2, -SIZE), sprite)
         painter.restore()
         self._draw_emote(painter, dx, dy)
@@ -440,6 +531,7 @@ class Body(QWidget):
         if e.button() == Qt.RightButton:
             self.menu_requested.emit(e.globalPosition().toPoint())
         elif e.button() == Qt.LeftButton and self.here:  # (the portal can't be dragged or talked to)
+            self.stop_idle_anim()
             self.drag_from = e.globalPosition()
 
     def mouseMoveEvent(self, e):

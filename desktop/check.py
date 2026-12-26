@@ -7,8 +7,9 @@ plus roster.toml, story steps and duet files. main() won't start until they're a
 import os, re, sys
 from mind import lore
 from progress import duets, roster
-from engine.character import Character, DEFAULT, is_character, is_npc, npcs
+from engine.character import Character, DEFAULT, DEFAULT_OUTFIT, is_character, is_npc, npcs
 from desktop import moves
+from desktop.body import EMOTES
 
 def persona_moods(text):
     """The '- mood: meaning' lines in persona.md's mood list."""
@@ -28,8 +29,8 @@ def mood_problems(character):
         folder + "persona.md": persona_moods(character.text("persona.md")),
         f"the '## Moods' line in {folder}events.md": events_moods(character.text("events.md")),
     }
-    sprites = {name[:-4] for name in os.listdir(character.sprites) if name.endswith(".png")}
     every = moods | character.story_moods  # story moods need a sprite and a move, but aren't on the lists
+    idle_sprites = {a["sprite"] for a in character.idle_animations}
     toml = folder + "character.toml"
     problems = []
     for where, found in lists.items():
@@ -40,18 +41,46 @@ def mood_problems(character):
             problems.append(f"{where} is missing: {', '.join(sorted(moods - found))}")
         if found - moods:
             problems.append(f"{where} has {', '.join(sorted(found - moods))}, which {toml} doesn't")
-    if every - sprites:
-        problems.append(f"{folder}sprites/ is missing: {', '.join(sorted(every - sprites))}")
-    if sprites - every:
-        problems.append(f"{folder}sprites/ has {', '.join(sorted(sprites - every))}, which {toml} doesn't "
-                        "(add it to moods, or to story_moods if only a story step uses it)")
+    default_dir = character.outfit_dir(DEFAULT_OUTFIT)
+    if not os.path.isdir(default_dir):
+        problems.append(f"{folder}sprites/{DEFAULT_OUTFIT}/ is missing")
+    else:
+        sprites = {name[:-4] for name in os.listdir(default_dir) if name.endswith(".png")}
+        if every - sprites:
+            problems.append(f"{folder}sprites/{DEFAULT_OUTFIT}/ is missing: {', '.join(sorted(every - sprites))}")
+        extra = sprites - every - idle_sprites
+        if extra:
+            problems.append(f"{folder}sprites/{DEFAULT_OUTFIT}/ has {', '.join(sorted(extra))}, which {toml} doesn't "
+                            "(add it to moods, story_moods, or [[idle_animations]])")
+    for outfit in character.outfits():
+        if outfit == DEFAULT_OUTFIT:
+            continue
+        outfit_sprites = {name[:-4] for name in os.listdir(character.outfit_dir(outfit)) if name.endswith(".png")}
+        if moods - outfit_sprites:
+            problems.append(f"{folder}sprites/{outfit}/ is missing: {', '.join(sorted(moods - outfit_sprites))}")
+        extra = outfit_sprites - every - idle_sprites
+        if extra:
+            problems.append(f"{folder}sprites/{outfit}/ has {', '.join(sorted(extra))}, which {toml} doesn't "
+                            "(add it to moods, story_moods, or [[idle_animations]])")
     if every - set(moves.MOOD_MOVES):  # shared: a mood only another character has is fine
         problems.append(f"moves.MOOD_MOVES is missing: {', '.join(sorted(every - set(moves.MOOD_MOVES)))}")
+    for i, anim in enumerate(character.idle_animations, 1):
+        if anim["move"] not in moves.IDLE_ANIMATIONS and anim["move"] not in moves.PRESETS:
+            problems.append(f"[[idle_animations]] {i} uses unknown move '{anim['move']}' "
+                            "(not in moves.IDLE_ANIMATIONS or moves.PRESETS)")
+        if anim["emote"] and anim["emote"] not in EMOTES:
+            problems.append(f"[[idle_animations]] {i} uses unknown emote '{anim['emote']}' (not in body.EMOTES)")
     for e in character.events:
         for mood in sorted(e["not_ready_moods"] - moods):
             problems.append(f"event '{e['name']}' waits on mood '{mood}', which {toml} doesn't have")
         if e["mood_after"] and e["mood_after"].lower() not in moods:
             problems.append(f"event '{e['name']}' has Mood after: '{e['mood_after']}', which {toml} doesn't have")
+        if e.get("outfit") and not os.path.isdir(character.outfit_dir(e["outfit"])):
+            problems.append(f"event '{e['name']}' has Outfit: '{e['outfit']}', "
+                            f"but {folder}sprites/{e['outfit']}/ doesn't exist")
+    for outfit in sorted(set(getattr(character, "outfit_days", {}).values())):
+        if not os.path.isdir(character.outfit_dir(outfit)):
+            problems.append(f"[outfit_days] names '{outfit}', but {folder}sprites/{outfit}/ doesn't exist")
     return problems
 
 def card_problems(character):

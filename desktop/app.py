@@ -35,7 +35,10 @@ class App:
         self.character = character
         self.scene = scene
         company = [c.name for c in scene.characters if c is not character] if scene else []
-        self.body, self.bubble = Body(character.sprites, character.portal), Bubble()
+        outfit = launch.outfit_today(character)
+        self.body = Body(character.sprites, character.portal, outfit=outfit,
+                         idle_animations=character.idle_animations)
+        self.bubble = Bubble()
         # the cards she draws, beside her (only someone with items/back.png, like Tally)
         self.card = Card(character.items, self.body) if has_cards(character.items) else None
         mood = launch.story_mood(character, [c.folder for c in scene.characters] if scene else [character.folder])
