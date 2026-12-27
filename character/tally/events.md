@@ -110,6 +110,7 @@ CONTENT
 ## Lantern night
 WHEN
 - Date: June 21 (yearly)
+- Outfit: seer
 - Scale: major
 - Faction: Freeport
 READY

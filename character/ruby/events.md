@@ -86,6 +86,7 @@ CONTENT
 ## The Martyrdom
 WHEN
 - Date: July 7 (yearly)
+- Outfit: martyr
 - Scale: major
 - Faction: Heaven
 READY

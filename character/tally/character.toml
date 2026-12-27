@@ -49,6 +49,9 @@ arrival_card = "{They} has just hopped out of the portal, thrilled to be back, a
 
 # (everything from here on is a [table]: any plain key written after one belongs to that table, not the top)
 
+[outfit_days]
+weekend = "casual"
+
 # Her deck: what each card means as [upright, reversed], or only one meaning if it has no reversed. The same as in
 # lore.md, and each needs a picture in items/ (desktop/check.py checks).
 [cards]

@@ -30,6 +30,9 @@ first_visit = "it's her very first time on the desktop, and nobody invited her: 
 
 # (everything from here on is a [table]: any plain key written after one belongs to that table, not the top)
 
+[outfit_days]
+weekend = "pajama"
+
 # Example exchanges: fake chat turns teach her length and voice much better than examples written inside the
 # persona. Kept different from things the user will really say. Each reply starts with her
 # [mood: ...] (hidden by pet.ask); the moods are varied on purpose.
