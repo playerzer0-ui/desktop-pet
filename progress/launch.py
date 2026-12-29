@@ -1,6 +1,6 @@
 """At launch, before any model starts: who comes out today, whether they come out at all, and in what mood."""
 from dataclasses import dataclass, field
-import datetime, os
+import datetime, json, os, sys
 from engine.character import Character, DEFAULT_OUTFIT
 from engine.save import load_save
 from mind import events
@@ -62,12 +62,40 @@ def story_mood(character, present):
     story.catch_up(save, character)
     return story.mood_today(save, character, present)
 
+def _forced_outfit(character):
+    """Dev-only outfit override when running from source: PET_OUTFIT env var ('casual' or 'tally:casual,ruby:pajama')
+    or 'outfit' in today.json (string or {folder: outfit}). Ignored in the built game."""
+    if getattr(sys, "frozen", False):
+        return None
+    env = os.environ.get("PET_OUTFIT", "").strip()
+    if env:
+        if ":" in env:
+            pairs = dict(part.split(":", 1) for part in env.split(",") if ":" in part)
+            return pairs.get(character.folder, "").strip() or None
+        return env
+    if os.path.isfile(roster.FORCED):
+        try:
+            with open(roster.FORCED, encoding="utf-8-sig") as f:
+                data = json.load(f)
+            raw = (data.get("outfit") if data.get("outfit") is not None else data.get("outfits")) if isinstance(data, dict) else None
+            if isinstance(raw, str) and raw.strip():
+                return raw.strip()
+            if isinstance(raw, dict) and isinstance(raw.get(character.folder), str):
+                return raw[character.folder].strip() or None
+        except (ValueError, OSError):
+            pass
+    return None
+
 def outfit_today(character, today=None):
     """The outfit subfolder she wears today:
+    0. Dev override (PET_OUTFIT env var or today.json 'outfit', source runs only)
     1. A dated event's '- Outfit:' line (events.md), if present
     2. Her day-of-week outfit ([outfit_days] in character.toml), if set and present
     3. 'default'
     """
+    forced = _forced_outfit(character)
+    if forced and os.path.isdir(character.outfit_dir(forced)):
+        return forced
     day = today or datetime.date.today()
     outfit = events.outfit_on(character.events, day)
     if outfit and os.path.isdir(character.outfit_dir(outfit)):

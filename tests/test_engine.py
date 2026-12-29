@@ -5373,6 +5373,95 @@ class OutfitsAndIdleAnimationsTest(unittest.TestCase):
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 
+    def test_session_knows_current_outfit_without_busting_cache(self):
+        from mind import session
+        from desktop import check
+        tally = Character("tally")
+        ruby = Character("ruby")
+        self.assertEqual(check.mood_problems(tally), [])
+        self.assertEqual(check.mood_problems(ruby), [])
+        self.assertIn("purple dress", tally.outfit_descriptions["casual"])
+        self.assertIn("bandana", tally.outfit_descriptions["seer"])
+        self.assertIn("stars", ruby.outfit_descriptions["pajama"])
+        self.assertIn("crown of thorns", ruby.outfit_descriptions["martyr"])
+
+        real = session.start_server, session.warm_up
+        session.start_server = lambda *a, **k: None
+        session.warm_up = lambda *a, **k: ("loaded", 1000)
+        try:
+            s_def = session.Session(tally, say=lambda *_: None, outfit="default")
+            s_cas = session.Session(tally, say=lambda *_: None, outfit="casual")
+            # cached prefix (messages[:fixed]) is identical across outfits so cache/ isn't invalidated
+            self.assertEqual(s_def.messages[:s_def.fixed], s_cas.messages[:s_cas.fixed])
+            # post-fixed sitting context tells her she's wearing the casual purple dress, not default
+            sitting_ctx = s_cas.messages[s_cas.fixed]["content"]
+            self.assertIn("purple dress", sitting_ctx)
+            self.assertIn("NOT her usual default outfit", sitting_ctx)
+            self.assertIn("off the clock", sitting_ctx)
+            # asking about her outfit attaches wear + vibe; normal user messages get the vibe (not the full wear desc)
+            outfit_note, _ = s_cas._notes_for("I love your new outfit! What are you wearing?", "user")
+            self.assertIn("purple dress", outfit_note)
+            self.assertIn("off the clock", outfit_note)
+            plain_note, _ = s_cas._notes_for("how is your day going?", "user")
+            self.assertIn("off the clock", plain_note)
+            self.assertNotIn("black choker", plain_note)
+            # Ruby's pajama greeting is used on ordinary days, omitted on first_visit
+            s_ruby = session.Session(ruby, say=lambda *_: None, outfit="pajama")
+            self.assertIn("half-asleep", s_ruby._outfit_greeting())
+            s_ruby.save["met"] = True  # past first_visit
+            from types import SimpleNamespace
+            from unittest import mock
+            asked = []
+            s_ruby._turn = lambda text, kind, *a, **k: (asked.append(text), SimpleNamespace(card=None))[1]
+            with mock.patch("mind.events.on", lambda *a, **k: []):
+                s_ruby.open()
+            self.assertIn("half-asleep", asked[0])
+            # Tally in casual skips her arrival card (day off: no fortune as greeting) and skips opening deck lore
+            s_cas.save["met"] = True
+            cas_asked = []
+            s_cas._turn = lambda text, kind, *a, **k: (cas_asked.append(text), SimpleNamespace(card=None))[1]
+            with mock.patch("mind.events.on", lambda *a, **k: []):
+                turn = s_cas.open()
+            self.assertIsNone(turn.card)
+            self.assertNotIn("*draws", cas_asked[0])
+            self.assertIn("weekend day off", cas_asked[0])
+            open_note, _ = s_cas._notes_for("deck stall cards", "opening")
+            self.assertNotIn("Her deck", open_note)
+            self.assertIn("off the clock", open_note)
+            # if Gemma still writes *draws ...* on a no_arrival_card opening, _ask_retrying retries once
+            tries = iter([("*draws Coin, upright* Lucky!", {}, None, "happy", None),
+                          ("Hey! Just dropping by to hang out.", {}, None, "happy", None)])
+            s_cas._ask = lambda text, on_text, note=None, on_mood=None: (
+                s_cas.messages.extend([{"role": "user", "content": text}, {"role": "assistant", "content": "x"}]),
+                next(tries),
+            )[1]
+            retried = s_cas._ask_retrying("hi", "opening", None, None, None)
+            self.assertNotIn("*draws", retried[0])
+            # vibe applies on opening, idle and duet turns too (so Ruby stays sleepy across the whole sitting)
+            open_ruby_note, _ = s_ruby._notes_for("(cue)", "opening")
+            idle_note, _ = s_ruby._notes_for("(cue)", "idle")
+            duet_note, _ = s_ruby._notes_for("(cue)", "duet")
+            self.assertIn("half-asleep", open_ruby_note)
+            self.assertIn("half-asleep", idle_note)
+            self.assertIn("half-asleep", duet_note)
+            # during an active story step, story note takes precedence over outfit vibe
+            s_ruby.story.note = lambda save, present: "(story note)"
+            step_note, _ = s_ruby._notes_for("hello", "user")
+            self.assertIn("(story note)", step_note)
+            self.assertNotIn("half-asleep", step_note)
+            # duet echo guard catches parroting 4+ consecutive words (including curly apostrophes), ignores short reactions
+            cue1 = 'Ruby says to Tally: "Oh! You startled me so! *laughs softly* Is everyone loud?" Tally answers...'
+            self.assertEqual(session.Session._echoes_heard("Oh, Ruby! *gasp* You startled me so!", cue1), "you startled me so")
+            cue2 = 'Ruby says to Tally: "A burst of sunshine! I’ve never met anyone quite like you." Tally answers...'
+            self.assertIn(
+                "i've never met anyone",
+                session.Session._echoes_heard("Ruby! I've never met anyone quite like you either!", cue2),
+            )
+            cue3 = 'Tally says to Ruby: "You are a burst of sunshine!" Ruby answers...'
+            self.assertIsNone(session.Session._echoes_heard("A burst of sunshine! That is lovely, Tally.", cue3))
+        finally:
+            session.start_server, session.warm_up = real
+
 
 if __name__ == "__main__":
     unittest.main()

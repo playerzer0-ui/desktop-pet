@@ -1,7 +1,8 @@
 """Starts the desktop pet.
 
-    python main.py          Pip
-    python main.py mira     another character (a folder in character/)
+    python main.py                Pip
+    python main.py mira           another character (a folder in character/)
+    python main.py tally casual   force an outfit (for testing)
 
 The built game has no console, so errors are shown in a message box, and a crash is written to logs/crash.log.
 """
@@ -23,7 +24,9 @@ if __name__ == "__main__":
     try:
         from engine.character import DEFAULT
         from desktop.app import main
-        main(sys.argv[1] if len(sys.argv) > 1 else DEFAULT)
+        folder = sys.argv[1] if len(sys.argv) > 1 else DEFAULT
+        outfit = sys.argv[2] if len(sys.argv) > 2 else None
+        main(folder, outfit=outfit)
     except SystemExit as e:
         if isinstance(e.code, str):  # a message for the player
             show_error(e.code)

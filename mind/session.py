@@ -13,8 +13,8 @@ import datetime, difflib, os, random, re, time
 from dataclasses import dataclass
 from engine import llm
 from mind import events, judge, memory
-from progress import roster, story, trust, visits
-from engine.character import Character, DEFAULT, folder_of
+from progress import launch, roster, story, trust, visits
+from engine.character import Character, DEFAULT, DEFAULT_OUTFIT, folder_of
 from mind.directions import direction
 from mind.idle import Idle
 from progress.company import Company
@@ -27,7 +27,14 @@ REPEAT_RATIO = 0.8    # a reply this similar to one of her last few is a copy (_
 REPEAT_LOOKBACK = 3   # how many of her last replies it's compared with
 REPEAT_MIN = 25       # letters: short replies ("Thank you!") may well be the same again...
 REPEAT_SHORT_RUN = 3  # ...but this many word for word in a row is a copy
+ECHO_WORDS = 5        # consecutive words copied from a duet partner's line (or a whole 3+ word sentence) -> ask again
+DUET_HEARD = re.compile(r'says to [^:]+:\s*"([^"]+)"')
 LEADING_ACTION = re.compile(r"^(?:\*[^*]*\*\s*)+")  # "*tilts her head* What do friends do?" -> the question
+OUTFIT_WORDS = re.compile(
+    r"\b(?:outfit|cloth(?:es|ing)|wear(?:ing|s|ed)?|wore|dress(?:ed|es)?|hat|coat|cloak|robe|jacket|shirt|top|"
+    r"pants|trousers|skirt|pajamas?|pyjamas?|pjs?|shoes?|boots?|slippers?|bandana|crown|thorns?|choker|belt|"
+    r"earring|hair|ponytail|costume|attire|new\s+look|look(?:ing|s)?\s+(?:cute|nice|good|pretty|different|cozy|"
+    r"comfy|great|cool|lovely|fancy|stylish|changed))\b", re.I)
 from mind.lore import Lore
 from mind.sentences import ends as sentence_ends
 from engine.save import write_save
@@ -69,13 +76,14 @@ class Turn:
         return context_used(self.timings)
 
 class Session:
-    def __init__(self, character=DEFAULT, say=print, slot=0, slots=1, company=(), greeting_note=None):
+    def __init__(self, character=DEFAULT, say=print, slot=0, slots=1, company=(), greeting_note=None, outfit=None):
         """slot = her slot on the server, of `slots`. company = names of others on the desktop today.
-        greeting_note = something for her greeting to bring up."""
+        greeting_note = something for her greeting to bring up. outfit = today's outfit subfolder (else launch.outfit_today)."""
         self.character = character if isinstance(character, Character) else Character(character)
         self.say, self.slot, self.slots = say, slot, slots
         self.friends = Company(self.character, company)
         self.greeting_note = greeting_note
+        self.outfit = outfit or launch.outfit_today(self.character)
         start_server(say, slots)
         if self.character.npc and os.path.exists(self.character.save_path):
             os.remove(self.character.save_path)  # an NPC keeps nothing from one sitting to the next
@@ -103,7 +111,7 @@ class Session:
         self.n_ctx = N_CTX
         self.log(f"sitting started · persona and lore {self.prompt_was} in {self.warm_up_seconds:.1f}s · "
             f"trust {self.save['trust']} (stage {trust.stage(self.save)}, {self.save['points']} points) · "
-            f"mood {self.mood} · {len(self.memories)} memories", fresh=True)
+            f"mood {self.mood} · outfit {self.outfit} · {len(self.memories)} memories", fresh=True)
 
     def open(self, heard=None, on_text=None, on_mood=None):
         """Her greeting. heard = (name, words) if someone else on the desktop just greeted the user."""
@@ -113,10 +121,12 @@ class Session:
         first, news = self._first_visit(), self._news()
         # (something else to say comes first, and some events say she draws nothing: no card on those days at all)
         busy = first or news or major or begins or events.on(self.character.events, datetime.date.today())
-        card, draws = (None, None) if busy else self._arrival_card()
+        skip_card = busy or bool(self.character.outfit_info.get(self.outfit, {}).get("no_arrival_card"))
+        card, draws = (None, None) if skip_card else self._arrival_card()
+        outfit_greet = None if busy else self._outfit_greeting()
         self._drawing = bool(card)
         extra = " ".join(filter(None, [first, self.friends.greeting(heard), self.greeting_note, news, major, begins,
-                                       draws])) or None
+                                       outfit_greet, draws])) or None
         turn = self._turn(self.idle.opening(extra), "opening", on_text, on_mood)
         turn.card = card
         return turn
@@ -316,7 +326,7 @@ class Session:
         leaving, self._leaving_after = self._leaving_after, False
 
         note, judging = self._notes_for(text, kind)
-        reply, timings, feeling, mood, judged = self._ask_retrying(text, on_text, note, on_mood)
+        reply, timings, feeling, mood, judged = self._ask_retrying(text, kind, on_text, note, on_mood)
         if kind == "user" and not self.character.npc:
             feeling, judged = self._judged(text, feeling, judged, judging)
         self.transcript += self.messages[-2:]
@@ -375,10 +385,20 @@ class Session:
             note = "\n\n".join(filter(None, [memory.recall_note(recalled, self.character), note]))
         if kind == "user" and self.company:
             note = "\n\n".join(filter(None, [self.friends.note(), note]))
+        if kind == "user" and OUTFIT_WORDS.search(text):
+            wearing = self._outfit_note(include_vibe=not stepping)
+            if wearing:
+                note = "\n\n".join(filter(None, [wearing, note]))
+        elif not stepping and kind in ("opening", "user", "idle", "duet", "farewell"):
+            vibe = self._outfit_vibe_note()
+            if vibe:
+                note = "\n\n".join(filter(None, [vibe, note]))
         # lore details for what you said (not her own reply: she names half her world in every greeting)
-        # (nor for her arrival card: its cue has the meaning, and her whole deck made her greeting take 10 s, not 4)
+        # (nor for her arrival card, nor an off-duty no_arrival_card opening where "stall"/"deck" would dump her deck lore)
         drawing, self._drawing = self._drawing, False
-        told = None if drawing else self.lore.note(text)
+        skip_lore = drawing or (kind == "opening"
+                                and bool(self.character.outfit_info.get(self.outfit, {}).get("no_arrival_card")))
+        told = None if skip_lore else self.lore.note(text)
         if told:
             self.log("lore details: " + " · ".join(self.lore.shown))
             note = "\n\n".join(filter(None, [told, note]))
@@ -408,9 +428,9 @@ class Session:
                 return LEADING_TAGS.sub("", m["content"]).strip() or None
         return None
 
-    def _ask_retrying(self, text, on_text, note, on_mood):
+    def _ask_retrying(self, text, kind, on_text, note, on_mood):
         """Ask the model. If the server went away, start it again and retry once. If her reply copies one of her
-        last few, ask once more, told not to."""
+        last few (or echoes her duet partner, or draws a card on a no_arrival_card opening), ask once more."""
         try:
             answer = self._ask(text, on_text, note, on_mood)
         except llm.ServerGone:
@@ -430,6 +450,17 @@ class Session:
             again = self.character.fill("(Not part of the message: {name} must say something this time, even one "
                                         "word or a short action in asterisks.)")
             answer = self._ask(text, on_text, "\n\n".join(filter(None, [again, note])), on_mood)
+        no_card = (kind == "opening"
+                   and bool(self.character.outfit_info.get(self.outfit, {}).get("no_arrival_card")))
+        if no_card and re.search(r"\*[^*]*\bdraws?\b[^*]*\*", answer[0], re.I):
+            self.log("drew a card on a no_arrival_card opening, asked again")
+            del self.messages[-2:]
+            if on_text:
+                on_text(None)
+            again = self.character.fill("(Not part of the message: today is {name}'s day off and {they} left "
+                                        "{their} cards at home. Do NOT draw any card or give a fortune reading: just "
+                                        "say a relaxed, friendly hello.)")
+            answer = self._ask(text, on_text, "\n\n".join(filter(None, [again, note])), on_mood)
         copied = self._copies(answer[0])
         if copied:
             self.log(f"repeated herself, asked again: {copied}")
@@ -439,7 +470,43 @@ class Session:
             again = self.character.fill(f'(Not part of the message: {{name}} has already said "{copied}" and must not '
                                         "say it again, or anything like it: {they} answers this message in new words.)")
             answer = self._ask(text, on_text, "\n\n".join(filter(None, [again, note])), on_mood)
+        else:
+            echoed = self._echoes_heard(answer[0], text)
+            if echoed:
+                self.log(f"echoed duet partner, asked again: {echoed}")
+                del self.messages[-2:]
+                if on_text:
+                    on_text(None)
+                again = self.character.fill(f'(Not part of the message: {{name}} just repeated "{echoed}" from what '
+                                            "the other character said. Do NOT repeat or echo that phrase: answer in "
+                                            "completely new words.)")
+                answer = self._ask(text, on_text, "\n\n".join(filter(None, [again, note])), on_mood)
         return answer
+
+    @staticmethod
+    def _echoes_heard(reply, text):
+        """A phrase of ECHO_WORDS+ consecutive words (or a whole 3+ word sentence) copied from a duet partner's line."""
+        match = DUET_HEARD.search(text)
+        if not match:
+            return None
+        clean = lambda s: re.sub(r"\*[^*]*\*", " ", s.lower().replace("’", "'"))
+        words = lambda s: re.findall(r"[a-z0-9']+", clean(s))
+        heard_raw = clean(match.group(1))
+        heard, said = words(heard_raw), words(reply)
+        if len(said) < 3:
+            return None
+        said_text = " " + " ".join(said) + " "
+        for part in re.split(r"[.!?…]+", heard_raw):
+            pw = re.findall(r"[a-z0-9']+", part)
+            if len(pw) >= 3:
+                sentence = " ".join(pw)
+                if f" {sentence} " in said_text:
+                    return sentence
+        for i in range(len(heard) - ECHO_WORDS + 1):
+            chunk = " ".join(heard[i:i + ECHO_WORDS])
+            if f" {chunk} " in said_text:
+                return chunk
+        return None
 
     def _not_again(self):
         """While a silent story has her answer in a word or two: her last few replies, so she doesn't say them again
@@ -499,15 +566,48 @@ class Session:
             outcome = self.story.answered(self.save, text, feeling, judged) or outcome
         return done, major_done, outcome
 
+    def _outfit_greeting(self):
+        """An outfit-specific opening direction (e.g. sleepy in pajamas, relaxed on day off), or None."""
+        choices = self.character.outfit_info.get(self.outfit, {}).get("greeting")
+        if not choices:
+            return None
+        text = random.choice(choices) if isinstance(choices, list) else choices
+        return self.character.fill(text.rstrip(".")) + "."
+
+    def _outfit_vibe_note(self):
+        """A short per-turn tone reminder for today's outfit (e.g. drowsy in pajamas), or None."""
+        vibe = self.character.outfit_info.get(self.outfit, {}).get("vibe")
+        if not vibe:
+            return None
+        return self.character.fill(f"(Not part of the message: {vibe.rstrip('.')}.)")
+
+    def _outfit_note(self, include_vibe=True):
+        """A hidden note describing what she is wearing today (and its vibe, if any), or None."""
+        info = self.character.outfit_info.get(self.outfit, {})
+        desc = info.get("wear")
+        if not desc and self.outfit != DEFAULT_OUTFIT:
+            desc = f"{self.character.pronouns['their']} {self.outfit} outfit"
+        if not desc:
+            return None
+        extra = (" When talking about {their} clothes, appearance or actions today, {they} is wearing THIS outfit "
+                 "— NOT {their} usual default outfit.") if self.outfit != DEFAULT_OUTFIT else ""
+        vibe = (" " + info["vibe"].rstrip(".") + ".") if include_vibe and info.get("vibe") else ""
+        return self.character.fill(f"(Not a message from the user: today {{name}} is wearing {desc}.{extra}{vibe})")
+
     def _build_prompt(self):
-        """Her prompt for the stage she shows, then her memories, with this sitting's chat kept after it.
-        self.fixed = the cached part, self.keep = never forgotten."""
+        """Her prompt for the stage she shows, then her memories (and today's outfit), with this sitting's chat kept
+        after it. self.fixed = the cached part, self.keep = never forgotten."""
         chat = self.messages[self.keep:] if self.messages else []
         self.prompt_stage = self.shown_stage
         self.messages = new_conversation(self.character, stage=self.prompt_stage)
         self.lore = Lore(self.character, self.prompt_stage)
         self.fixed = len(self.messages)
         remembered = memory.as_message(self._public(), self.character)
+        wearing = self._outfit_note()
+        if remembered and wearing:
+            remembered = {"role": remembered["role"], "content": remembered["content"] + "\n\n" + wearing}
+        elif wearing:
+            remembered = {"role": "user", "content": wearing}
         if remembered:
             self.messages.append(remembered)
         self.keep = len(self.messages)

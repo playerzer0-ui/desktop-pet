@@ -24,7 +24,8 @@ there: no invites, arrivals, introductions or story lineups. Delete it (or leave
 printed at launch) and the roster takes over again. Only when
 running from source: the built game ignores it, so a test file left in the data folder never decides a player's day.
 
-    {"members": ["ruby", "pip"], "note": "optional: why the others aren't here (about the first one)"}
+    {"members": ["ruby", "pip"], "note": "optional: why the others aren't here (about the first one)",
+     "outfit": {"ruby": "pajama"}}   # optional: "outfit" (or "outfits"): one name or {folder: name}
 """
 import datetime, json, os, random, sys, threading, tomllib
 from dataclasses import dataclass, field

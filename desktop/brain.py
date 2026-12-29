@@ -15,10 +15,11 @@ class Brain(QObject):
     snapshot = Signal(dict)      # after every job, so the screen never reads the save this thread writes
     failed = Signal(str)
 
-    def __init__(self, character, slot=0, slots=1, company=(), greeting_note=None):
+    def __init__(self, character, slot=0, slots=1, company=(), greeting_note=None, outfit=None):
         super().__init__()
         self.character = character
         self.slot, self.slots, self.company, self.greeting_note = slot, slots, list(company), greeting_note
+        self.outfit = outfit
         self.session = None
         self.jobs = queue.Queue()
         self.busy = False
@@ -86,7 +87,7 @@ class Brain(QObject):
         if what == "start":
             from mind.session import Session
             self.session = Session(self.character, say=lambda *_: None, slot=self.slot, slots=self.slots,
-                                   company=self.company, greeting_note=self.greeting_note)
+                                   company=self.company, greeting_note=self.greeting_note, outfit=self.outfit)
             self.ready.emit(self.session.prompt_was)
         elif what == "close":
             self.closed.emit(self.session.close() if self.session else [])

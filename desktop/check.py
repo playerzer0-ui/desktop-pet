@@ -81,6 +81,9 @@ def mood_problems(character):
     for outfit in sorted(set(getattr(character, "outfit_days", {}).values())):
         if not os.path.isdir(character.outfit_dir(outfit)):
             problems.append(f"[outfit_days] names '{outfit}', but {folder}sprites/{outfit}/ doesn't exist")
+    for outfit in sorted(getattr(character, "outfit_descriptions", {})):
+        if not os.path.isdir(character.outfit_dir(outfit)):
+            problems.append(f"[outfits] names '{outfit}', but {folder}sprites/{outfit}/ doesn't exist")
     return problems
 
 def card_problems(character):

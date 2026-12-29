@@ -29,13 +29,13 @@ def duration(minutes):
     return " ".join(parts)
 
 class App:
-    def __init__(self, character, resting=False, away=False, scene=None, slot=0, greeting_note=None):
+    def __init__(self, character, resting=False, away=False, scene=None, slot=0, greeting_note=None, outfit=None):
         """resting = today's time is used up; away = her story sent her home. Either way only the portal shows.
         scene = the Scene she shares the desktop with, or None. slot = her slot on the model server."""
         self.character = character
         self.scene = scene
         company = [c.name for c in scene.characters if c is not character] if scene else []
-        outfit = launch.outfit_today(character)
+        outfit = outfit or launch.outfit_today(character)
         self.body = Body(character.sprites, character.portal, outfit=outfit,
                          idle_animations=character.idle_animations)
         self.bubble = Bubble()
@@ -46,7 +46,7 @@ class App:
             self.body.set_mood(mood)
         self.input = InputBox(character.name)
         self.brain = Brain(character, slot=slot, slots=len(scene.characters) if scene else 1, company=company,
-                           greeting_note=greeting_note)
+                           greeting_note=greeting_note, outfit=outfit)
         self.ready = False
         self.wants_open = False  # ready, and she'll greet you once nobody else is talking
         self.snap = None    # the latest snapshot from the brain
@@ -506,7 +506,7 @@ def one_at_a_time(character):
         raise SystemExit(0)
     return lock
 
-def main(folder=DEFAULT):
+def main(folder=DEFAULT, outfit=None):
     """Open a character. Who comes today is picked from character/roster.toml: more than one means a Scene."""
     app = QApplication.instance() or QApplication(sys.argv)
     app.setQuitOnLastWindowClosed(False)
@@ -524,5 +524,5 @@ def main(folder=DEFAULT):
         from desktop.scene import Scene
         pet = Scene(day.cast)
     else:  # (kept in a variable so it isn't garbage-collected)
-        pet = App(day.cast[0], resting=day.resting, away=day.away, greeting_note=day.note)
+        pet = App(day.cast[0], resting=day.resting, away=day.away, greeting_note=day.note, outfit=outfit)
     sys.exit(app.exec())

@@ -37,6 +37,17 @@ moods = ["happy", "neutral", "sad", "worried", "scared", "angry", "regretful", "
 # friday = "swimsuit"
 # saturday-sunday = "martyr"
 
+# Optional: short description of each outfit so she knows what she's wearing if the user asks.
+# Use a plain string, or a [outfits.<name>] table to also give it a custom greeting and sitting vibe.
+# [outfits]
+# default = "her usual outfit"
+#
+# [outfits.pajama]
+# wear = "her cozy weekend pajamas instead of her usual clothes"
+# greeting = "she wanders in half-asleep in her pajamas and yawns hello"  # string or list of greetings (picked at random)
+# vibe = "today {name} is extra sleepy and cozy in {their} pajamas"
+# no_arrival_card = true  # optional: skip her arrival_card draw while wearing this outfit
+
 # Optional: text the model can't write in her replies at all, for a habit the persona can't talk it out of (Gemma
 # trails off with "…" everywhere, which made loud Tally sound shy). Written exactly: "…" and " …" (with a space) are
 # different, so list both. Each must be a single token, or a plain space, "?" or full stop would be banned with it:

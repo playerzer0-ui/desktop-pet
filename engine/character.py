@@ -97,6 +97,8 @@ class Character:
         self.sprites = os.path.join(self.dir, "sprites")
         self.idle_animations = _idle_animations(c.get("idle_animations", []), self.moods | self.story_moods)
         self.outfit_days = _outfit_days(c.get("outfit_days", {}))
+        self.outfit_info = _outfit_info(c.get("outfits", {}))
+        self.outfit_descriptions = {name: info["wear"] for name, info in self.outfit_info.items()}
         self.items = os.path.join(self.dir, "items")  # optional: cards she draws (desktop/card.py)
         self.portal = PORTAL
         # (an NPC's save only lasts a sitting: Session starts it fresh every time)
@@ -304,6 +306,46 @@ def _outfit_days(table):
         for d in days:
             by_day[d] = name
     return by_day
+
+def _outfit_info(table):
+    """[outfits] in character.toml -> {outfit: {"wear": str, "greeting": str | None, "vibe": str | None}}.
+    Each entry can be a plain description string or a [outfits.<name>] table with wear (required), greeting, vibe."""
+    if not isinstance(table, dict):
+        raise ValueError('[outfits] must be a table, like casual = "a purple dress with no hat"')
+    found = {}
+    for name, raw in table.items():
+        key = name.strip()
+        if isinstance(raw, str) and raw.strip():
+            found[key] = {"wear": raw.strip(), "greeting": None, "vibe": None, "no_arrival_card": False}
+        elif isinstance(raw, dict):
+            extra = set(raw) - {"wear", "greeting", "vibe", "no_arrival_card"}
+            if extra:
+                raise ValueError(f"[outfits.{key}] has unknown field(s): {', '.join(sorted(extra))} "
+                                 "(use wear, greeting, vibe, no_arrival_card)")
+            wear = raw.get("wear")
+            if not isinstance(wear, str) or not wear.strip():
+                raise ValueError(f"[outfits.{key}] is missing: wear (text describing the outfit)")
+            no_card = raw.get("no_arrival_card", False)
+            if not isinstance(no_card, bool):
+                raise ValueError(f"[outfits.{key}].no_arrival_card must be true or false")
+            entry = {"wear": wear.strip(), "greeting": None, "vibe": None, "no_arrival_card": no_card}
+            g = raw.get("greeting")
+            if g is not None:
+                if isinstance(g, str) and g.strip():
+                    entry["greeting"] = [g.strip()]
+                elif isinstance(g, list) and g and all(isinstance(x, str) and x.strip() for x in g):
+                    entry["greeting"] = [x.strip() for x in g]
+                else:
+                    raise ValueError(f"[outfits.{key}].greeting must be non-empty text or a list of texts")
+            v = raw.get("vibe")
+            if v is not None:
+                if not isinstance(v, str) or not v.strip():
+                    raise ValueError(f"[outfits.{key}].vibe must be non-empty text")
+                entry["vibe"] = v.strip()
+            found[key] = entry
+        else:
+            raise ValueError(f"[outfits].{key}: must be text describing the outfit, or a [outfits.{key}] table")
+    return found
 
 CARD = re.compile(r"([A-Za-z]+)(?:, (upright|reversed))?")  # a step's force_card = "Sky" or "Sky, reversed"
 
