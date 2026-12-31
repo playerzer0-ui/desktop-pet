@@ -198,6 +198,7 @@ CONTENT
 ## Her vows
 WHEN
 - Date: April 9 (yearly)
+- Outfit: vows
 - Scale: personal
 - Faction: none
 READY

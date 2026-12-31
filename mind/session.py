@@ -31,9 +31,10 @@ ECHO_WORDS = 5        # consecutive words copied from a duet partner's line (or 
 DUET_HEARD = re.compile(r'says to [^:]+:\s*"([^"]+)"')
 LEADING_ACTION = re.compile(r"^(?:\*[^*]*\*\s*)+")  # "*tilts her head* What do friends do?" -> the question
 OUTFIT_WORDS = re.compile(
-    r"\b(?:outfit|cloth(?:es|ing)|wear(?:ing|s|ed)?|wore|dress(?:ed|es)?|hat|coat|cloak|robe|jacket|shirt|top|"
-    r"pants|trousers|skirt|pajamas?|pyjamas?|pjs?|shoes?|boots?|slippers?|bandana|crown|thorns?|choker|belt|"
-    r"earring|hair|ponytail|costume|attire|new\s+look|look(?:ing|s)?\s+(?:cute|nice|good|pretty|different|cozy|"
+    r"\b(?:outfit|cloth(?:es|ing)|wear(?:ing|s|ed)?|wore|dress(?:ed|es)?|hat|cap|visor|toque|coat|cloak|robe|"
+    r"jacket|sweater|hoodie|shirt|top|apron|pants|trousers|skirt|pajamas?|pyjamas?|pjs?|shoes?|boots?|slippers?|"
+    r"bandana|crown|thorns?|choker|belt|sash|bow|ribbons?|earring|hair|ponytail|braids?|veil|headpiece|"
+    r"vestments?|uniform|costume|attire|new\s+look|look(?:ing|s)?\s+(?:cute|nice|good|pretty|different|cozy|"
     r"comfy|great|cool|lovely|fancy|stylish|changed))\b", re.I)
 from mind.lore import Lore
 from mind.sentences import ends as sentence_ends

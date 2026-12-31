@@ -108,6 +108,7 @@ CONTENT
 ## The bakery's birthday
 WHEN
 - Date: September 3 (yearly)
+- Outfit: baker
 - Scale: personal
 - Faction: Republic
 READY
