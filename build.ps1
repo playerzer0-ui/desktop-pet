@@ -40,7 +40,9 @@ Write-Host "3/6  The icon" -ForegroundColor Cyan
 from PySide6.QtGui import QGuiApplication, QImage
 from PySide6.QtCore import Qt
 app = QGuiApplication([])
-img = QImage('character/pip/sprites/happy.png').scaled(256, 256, Qt.KeepAspectRatio, Qt.FastTransformation)
+img = QImage('character/pip/sprites/default/happy.png')
+assert not img.isNull(), 'could not read character/pip/sprites/default/happy.png'
+img = img.scaled(256, 256, Qt.KeepAspectRatio, Qt.FastTransformation)
 assert img.save('build/icon.ico'), 'could not write build/icon.ico'
 "@
 if ($LASTEXITCODE -ne 0) { throw "Couldn't make the icon." }
